@@ -2,6 +2,11 @@
 
 A Telegram bot for your padel team that creates events on a dedicated Google Calendar via a Mini App popup, sends invitations to registered members, and delivers two reminders per match: a 07:00 morning digest and a 1-hour-before nudge.
 
+## Documentation
+
+- **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — how to bring the bot back up locally after a reboot or tunnel restart (update `WEBAPP_URL` + BotFather, then `yarn start`).
+- **[docs/PLAN.md](docs/PLAN.md)** — the full implementation plan: architecture, key design decisions, DB schema, and the ADR.
+
 ## Architecture
 
 The bot runs as a single always-on Node.js process combining:
@@ -108,6 +113,11 @@ For development with file watch:
 ```bash
 yarn dev
 ```
+
+> 🔁 **Running locally behind a tunnel?** See **[docs/RUNBOOK.md](docs/RUNBOOK.md)** for the
+> exact steps to bring the bot back up after closing your laptop or restarting the tunnel —
+> including updating `WEBAPP_URL` + the BotFather URL (the free `trycloudflare` address
+> changes on every restart).
 
 The bot runs as a **single instance**. For production, ensure:
 
