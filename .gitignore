@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.log
+
+# Local secrets — never commit
+.env
+.env.local
+
+# SQLite database + WAL sidecars
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local agent/tooling state — not part of the project
+.omc/
+.omx/

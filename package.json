@@ -1,0 +1,37 @@
+{
+  "name": "telegram-padel-calendar-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot that syncs padel team events to a dedicated Google Calendar via a Mini App popup.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "google-auth": "tsx scripts/google-auth.ts",
+    "setup-calendar": "tsx scripts/setup-calendar.ts"
+  },
+  "dependencies": {
+    "@telegram-apps/init-data-node": "^2.0.0",
+    "better-sqlite3": "^11.8.0",
+    "express": "^4.21.2",
+    "googleapis": "^144.0.0",
+    "grammy": "^1.32.0",
+    "luxon": "^3.5.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/express": "^4.17.21",
+    "@types/luxon": "^3.4.2",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}
