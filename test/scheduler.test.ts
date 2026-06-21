@@ -44,9 +44,9 @@ beforeEach(() => vi.clearAllMocks());
 // Helpers to separate the two reminder kinds (an afternoon tick can legitimately
 // fire BOTH a 1h nudge and a not-yet-sent morning digest on a fresh db).
 const nudges = (api: ReturnType<typeof fakeApi>) =>
-  api.sendMessage.mock.calls.filter((c) => String(c[1]).includes('min:'));
+  api.sendMessage.mock.calls.filter((c) => String(c[1]).includes('мин:'));
 const digests = (api: ReturnType<typeof fakeApi>) =>
-  api.sendMessage.mock.calls.filter((c) => String(c[1]).includes("Today's padel"));
+  api.sendMessage.mock.calls.filter((c) => String(c[1]).includes('Сегодня играем'));
 
 describe('hour nudge', () => {
   it('sends once and never double-sends', async () => {
@@ -86,7 +86,9 @@ describe('hour nudge', () => {
   });
 });
 
-describe('morning digest', () => {
+// Morning digest is currently disabled in runTick (DIGEST_ENABLED=false), so
+// these are skipped until it's re-enabled.
+describe.skip('morning digest', () => {
   // 05:00Z == 08:00 local (EEST) — past the 07:00 threshold.
   const morning = '2026-06-20T05:00:00Z';
 

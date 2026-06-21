@@ -1,0 +1,55 @@
+/* Participants fieldset + member checkbox rows. */
+.participants-fieldset {
+  border: none;
+  margin-top: 10px;
+}
+
+.participants-fieldset legend.field-label {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.members-list {
+  background-color: var(--secondary-bg);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  min-height: 44px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  user-select: none;
+}
+
+.member-row:last-child {
+  border-bottom: none;
+}
+
+.member-row:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.member-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--btn-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.member-row span {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.hint {
+  display: block;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--hint);
+}

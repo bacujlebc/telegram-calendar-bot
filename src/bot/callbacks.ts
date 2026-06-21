@@ -33,12 +33,12 @@ export function registerCallbacks(bot: Bot, db: DB): void {
     const sid = Number(ctx.match![1]);
     const event = await loadEvent(ctx, db, sid);
     if (!event || event.status === 'cancelled') {
-      await ctx.answerCallbackQuery({ text: 'That match is gone.', show_alert: true });
+      await ctx.answerCallbackQuery({ text: 'Этой игры больше нет.', show_alert: true });
       return;
     }
     if (!(await canManage(ctx, event))) {
       await ctx.answerCallbackQuery({
-        text: 'Only the creator or a group admin can cancel this.',
+        text: 'Отменить может только создатель или администратор группы.',
         show_alert: true,
       });
       return;
@@ -52,12 +52,12 @@ export function registerCallbacks(bot: Bot, db: DB): void {
     const sid = Number(ctx.match![1]);
     const event = await loadEvent(ctx, db, sid);
     if (!event) {
-      await ctx.answerCallbackQuery({ text: 'That match is gone.', show_alert: true });
+      await ctx.answerCallbackQuery({ text: 'Этой игры больше нет.', show_alert: true });
       return;
     }
     if (!(await canManage(ctx, event))) {
       await ctx.answerCallbackQuery({
-        text: 'Only the creator or a group admin can cancel this.',
+        text: 'Отменить может только создатель или администратор группы.',
         show_alert: true,
       });
       return;
@@ -67,21 +67,21 @@ export function registerCallbacks(bot: Bot, db: DB): void {
     } catch (err) {
       log.error('cancelEvent failed', { sid, err: String(err) });
       await ctx.answerCallbackQuery({
-        text: 'Could not cancel right now. Please try again.',
+        text: 'Не удалось отменить. Попробуйте ещё раз.',
         show_alert: true,
       });
       return;
     }
-    await ctx.editMessageText(`❌ <s>${escapeHtml(event.title)}</s> — cancelled.`, {
+    await ctx.editMessageText(`❌ <s>${escapeHtml(event.title)}</s> — отменено.`, {
       parse_mode: 'HTML',
     });
-    await ctx.answerCallbackQuery({ text: 'Match cancelled.' });
+    await ctx.answerCallbackQuery({ text: 'Игра отменена.' });
     await safeSend(
       db,
       ctx.api,
       event.chat_id,
-      `❌ Padel match cancelled: <b>${escapeHtml(event.title)}</b>`,
-      { parse_mode: 'HTML' },
+      `❌ Игра отменена: <b>${escapeHtml(event.title)}</b>`,
+      { parse_mode: 'HTML', message_thread_id: event.message_thread_id ?? undefined },
     );
   });
 
@@ -95,6 +95,6 @@ export function registerCallbacks(bot: Bot, db: DB): void {
         reply_markup: eventKeyboard(sid),
       });
     }
-    await ctx.answerCallbackQuery({ text: 'Kept.' });
+    await ctx.answerCallbackQuery({ text: 'Оставлено.' });
   });
 }

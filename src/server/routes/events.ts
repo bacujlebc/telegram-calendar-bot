@@ -11,9 +11,9 @@ import {
   toEventDetail,
 } from '../../events/service.js';
 import { safeSend } from '../../telegram.js';
-import { formatForDisplay } from '../../time.js';
+import { formatWhenRu } from '../../time.js';
 import { getConfig } from '../../config.js';
-import { escapeHtml } from '../../format.js';
+import { escapeHtml, renderPlayers } from '../../format.js';
 import type { EventRow } from '../../types.js';
 
 const WALL_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -35,15 +35,10 @@ function parseSurrogate(raw: string): number {
 
 function getActiveEvent(db: DB, surrogateId: number): EventRow {
   const event = getById(db, surrogateId);
-  if (!event || event.status === 'cancelled') throw new AuthError(404, 'Event not found');
+  if (!event || event.status === 'cancelled') throw new AuthError(404, 'Событие не найдено.');
   return event;
 }
 
-function mentionName(username: string | undefined, firstName: string | undefined): string {
-  // Escaped because this is interpolated into an HTML parse_mode message.
-  if (username) return `@${escapeHtml(username)}`;
-  return escapeHtml(firstName ?? 'someone');
-}
 
 export function eventsRouter(db: DB, api: Api): Router {
   const router = Router();
@@ -60,19 +55,20 @@ export function eventsRouter(db: DB, api: Api): Router {
       const { surrogateId } = await createEvent(db, {
         chatId,
         creatorId: user.id,
+        messageThreadId: startRef.threadId ?? null,
         ...body,
       });
 
       const event = getById(db, surrogateId)!;
+      const tz = getConfig().TEAM_TIMEZONE;
       await safeSend(
         db,
         api,
         chatId,
-        `✅ Padel: <b>${escapeHtml(event.title)}</b>\n🗓 ${formatForDisplay(
-          event.start_utc,
-          getConfig().TEAM_TIMEZONE,
-        )}\nadded by ${mentionName(user.username, user.firstName)}`,
-        { parse_mode: 'HTML' },
+        `✅ Новая игра: <b>${escapeHtml(event.title)}</b>\n` +
+          `📅 ${formatWhenRu(event.start_utc, event.end_utc, tz)}\n\n` +
+          renderPlayers(db, event),
+        { parse_mode: 'HTML', message_thread_id: event.message_thread_id ?? undefined },
       );
 
       res.json({ surrogateId });
@@ -106,15 +102,15 @@ export function eventsRouter(db: DB, api: Api): Router {
       await editEvent(db, event, { ...body, submitterId: user.id });
 
       const updated = getById(db, surrogateId)!;
+      const tz = getConfig().TEAM_TIMEZONE;
       await safeSend(
         db,
         api,
         event.chat_id,
-        `✏️ Padel updated: <b>${escapeHtml(updated.title)}</b>\n🗓 ${formatForDisplay(
-          updated.start_utc,
-          getConfig().TEAM_TIMEZONE,
-        )}`,
-        { parse_mode: 'HTML' },
+        `✏️ Игра изменена: <b>${escapeHtml(updated.title)}</b>\n` +
+          `📅 ${formatWhenRu(updated.start_utc, updated.end_utc, tz)}\n\n` +
+          renderPlayers(db, updated),
+        { parse_mode: 'HTML', message_thread_id: updated.message_thread_id ?? undefined },
       );
 
       res.json({ ok: true });

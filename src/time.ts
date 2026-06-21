@@ -59,11 +59,26 @@ export function utcToWallClock(utc: string, tz: string): string {
   return dt.toFormat(WALL_CLOCK_FORMAT);
 }
 
-/** Human-friendly rendering of a UTC instant in `tz`, e.g. "Mon, 23 Jun, 18:30". */
-export function formatForDisplay(utc: string, tz: string): string {
-  return DateTime.fromISO(utc, { zone: 'utc' })
-    .setZone(tz)
-    .toFormat('ccc, dd LLL, HH:mm');
+/** Russian part-of-day word + emoji for a 0–23 hour. */
+function dayPart(hour: number): { word: string; emoji: string } {
+  if (hour >= 5 && hour < 12) return { word: 'утра', emoji: '☀️' };
+  if (hour >= 12 && hour < 17) return { word: 'дня', emoji: '☀️' };
+  if (hour >= 17 && hour < 23) return { word: 'вечера', emoji: '🌆' };
+  return { word: 'ночи', emoji: '🌙' };
+}
+
+/**
+ * Russian "when" line for an event, e.g. "Вторник, 7 апреля, 08:30 — 10:30 утра ☀️".
+ * The part-of-day word/emoji is derived from the start hour.
+ */
+export function formatWhenRu(startUtc: string, endUtc: string, tz: string): string {
+  const start = DateTime.fromISO(startUtc, { zone: 'utc' }).setZone(tz).setLocale('ru');
+  const end = DateTime.fromISO(endUtc, { zone: 'utc' }).setZone(tz).setLocale('ru');
+  const weekdayRaw = start.toLocaleString({ weekday: 'long' }); // "вторник"
+  const weekday = weekdayRaw.charAt(0).toUpperCase() + weekdayRaw.slice(1);
+  const dayMonth = start.toLocaleString({ day: 'numeric', month: 'long' }); // "7 апреля"
+  const { word, emoji } = dayPart(start.hour);
+  return `${weekday}, ${dayMonth}, ${start.toFormat('HH:mm')} — ${end.toFormat('HH:mm')} ${word} ${emoji}`;
 }
 
 /** Local calendar date (YYYY-MM-DD) of a UTC instant, in `tz`. */

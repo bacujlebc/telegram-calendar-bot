@@ -25,13 +25,13 @@ export class ValidationError extends Error {
 }
 export class UnregisteredSubmitterError extends Error {
   constructor() {
-    super('You must /register your Google email before including yourself.');
+    super('Сначала зарегистрируйте свой Google-email командой /register, чтобы добавить себя.');
     this.name = 'UnregisteredSubmitterError';
   }
 }
 export class EventGoneError extends Error {
   constructor() {
-    super('That event no longer exists.');
+    super('Этого события больше нет.');
     this.name = 'EventGoneError';
   }
 }
@@ -40,8 +40,8 @@ const MAX_TITLE = 200;
 
 function cleanTitle(raw: string): string {
   const title = (raw ?? '').trim();
-  if (!title) throw new ValidationError('Title is required.');
-  if (title.length > MAX_TITLE) throw new ValidationError(`Title must be ≤ ${MAX_TITLE} chars.`);
+  if (!title) throw new ValidationError('Название обязательно.');
+  if (title.length > MAX_TITLE) throw new ValidationError(`Название не длиннее ${MAX_TITLE} символов.`);
   return title;
 }
 
@@ -53,7 +53,7 @@ export function convertTimes(
 ): { startUtc: string; endUtc: string } {
   const startUtc = wallClockToUtc(start, tz); // throws InvalidLocalTimeError on DST gap
   const endUtc = wallClockToUtc(end, tz);
-  if (!(startUtc < endUtc)) throw new ValidationError('End time must be after start time.');
+  if (!(startUtc < endUtc)) throw new ValidationError('Время конца должно быть позже начала.');
   return { startUtc, endUtc };
 }
 
@@ -113,6 +113,7 @@ export function snapshotAttendees(
 export type CreateParams = CreateEventBody & {
   chatId: number;
   creatorId: number;
+  messageThreadId?: number | null;
 };
 
 /**
@@ -143,6 +144,7 @@ export async function createEvent(
     startUtc,
     endUtc,
     tz: params.tz,
+    messageThreadId: params.messageThreadId ?? null,
     nowIso: nowIso(),
   });
 

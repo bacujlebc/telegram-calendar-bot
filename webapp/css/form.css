@@ -1,0 +1,117 @@
+/* Event form: layout, labels, time inputs, date pill, validation, submit. */
+#event-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+/* Labels */
+.field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--hint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+
+/* Start / End time pickers side by side to save vertical space */
+.time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.time-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Text / datetime inputs */
+.field-input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background-color: var(--secondary-bg);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.15s;
+  /* Prevent iOS zoom on focus */
+  font-size: max(16px, 1em);
+}
+
+.field-input:focus {
+  border-color: var(--btn-bg);
+}
+
+/* time picker icon tint for dark themes */
+.field-input::-webkit-calendar-picker-indicator {
+  filter: invert(0.7);
+  cursor: pointer;
+}
+
+/* Tappable date field (opens the custom calendar) — looks like an input */
+.date-pill {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: left;
+  background-color: var(--secondary-bg);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: max(16px, 1em);
+  cursor: pointer;
+}
+
+.date-pill:active {
+  border-color: var(--btn-bg);
+}
+
+/* Inline validation error */
+.field-error {
+  font-size: 13px;
+  color: #ff6b6b;
+  margin-top: 4px;
+}
+
+/* Submit button */
+.submit-btn {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 16px;
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
+  border: none;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.submit-btn:not(:disabled):active {
+  opacity: 0.85;
+}

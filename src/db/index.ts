@@ -73,6 +73,21 @@ const MIGRATIONS: Array<(db: DB) => void> = [
       );
     `);
   },
+  // ── v2: store the member's Telegram display name (shown in the Mini App
+  //        participant list instead of @username) ─────────────────────────────
+  (db) => {
+    db.exec(`
+      ALTER TABLE members ADD COLUMN first_name TEXT;
+      ALTER TABLE members ADD COLUMN last_name TEXT;
+    `);
+  },
+  // ── v3: remember the forum topic an event was created in, so all event
+  //        messages (confirm/edit/reminder/cancel) post into that topic ───────
+  (db) => {
+    db.exec(`
+      ALTER TABLE events ADD COLUMN message_thread_id INTEGER;
+    `);
+  },
 ];
 
 /** Apply any migrations whose version is ahead of the DB's user_version. */

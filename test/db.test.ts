@@ -16,7 +16,7 @@ const NOW = '2026-06-01T00:00:00Z';
 describe('migrations', () => {
   it('brings a fresh db to the latest user_version with all tables', () => {
     const db = openDb(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(3);
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>)
       .map((r) => r.name);
     expect(tables).toEqual(
@@ -28,10 +28,10 @@ describe('migrations', () => {
     const raw = new Database(':memory:');
     expect(raw.pragma('user_version', { simple: true })).toBe(0);
     migrate(raw);
-    expect(raw.pragma('user_version', { simple: true })).toBe(1);
+    expect(raw.pragma('user_version', { simple: true })).toBe(3);
     // re-running is a no-op
     expect(() => migrate(raw)).not.toThrow();
-    expect(raw.pragma('user_version', { simple: true })).toBe(1);
+    expect(raw.pragma('user_version', { simple: true })).toBe(3);
   });
 });
 

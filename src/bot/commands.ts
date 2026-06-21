@@ -14,20 +14,20 @@ import type { EventRow } from '../types.js';
 export const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
 
 const HELP = [
-  '🎾 <b>Padel Calendar Bot</b>',
+  '🎾 <b>Падел-календарь</b>',
   '',
-  'Plan padel matches and sync them to a shared Google Calendar.',
+  'Планируйте игры в падел и синхронизируйте их с общим Google-календарём.',
   '',
-  '<b>First, register your Google email</b> so you can be invited:',
+  '<b>Сначала зарегистрируйте свой Google-email</b>, чтобы вас можно было приглашать:',
   '<code>/register you@gmail.com</code>',
   '',
-  '<b>Commands</b>',
-  '/create — create a new match (opens a form)',
-  '/myevents — matches you are invited to',
-  '/allevents — all upcoming team matches',
-  '/register &lt;email&gt; — set your Google email',
+  '<b>Команды</b>',
+  '/create — создать игру (откроется форма)',
+  '/myevents — игры, на которые вас пригласили',
+  '/allevents — все ближайшие игры команды',
+  '/register &lt;email&gt; — указать ваш Google-email',
   '',
-  '⚠️ The bot must be a <b>group admin</b> to work.',
+  '⚠️ Бот должен быть <b>администратором группы</b>.',
 ].join('\n');
 
 async function warnIfNotAdmin(ctx: Context): Promise<boolean> {
@@ -35,8 +35,8 @@ async function warnIfNotAdmin(ctx: Context): Promise<boolean> {
   const ok = await isBotAdmin(ctx.api, ctx.me.id, ctx.chat.id);
   if (!ok) {
     await ctx.reply(
-      '⚠️ I need to be a <b>group admin</b> to manage events (read members, post, delete prompts). ' +
-        'Please promote me, then try again.',
+      '⚠️ Мне нужны права <b>администратора группы</b>, чтобы управлять играми ' +
+        '(читать участников, публиковать сообщения, удалять). Повысьте меня и попробуйте снова.',
       { parse_mode: 'HTML' },
     );
   }
@@ -67,22 +67,24 @@ export function registerCommands(bot: Bot, db: DB): void {
     if (!ctx.chat || !ctx.from) return;
     const email = (ctx.match ?? '').toString().trim();
     if (!email) {
-      await ctx.reply('Usage: /register you@gmail.com');
+      await ctx.reply('Использование: /register you@gmail.com');
       return;
     }
     if (!EMAIL_RE.test(email)) {
-      await ctx.reply('That does not look like a valid email. Try: /register you@gmail.com');
+      await ctx.reply('Это не похоже на email. Пример: /register you@gmail.com');
       return;
     }
     upsertMember(db, {
       chatId: ctx.chat.id,
       telegramUserId: ctx.from.id,
       username: ctx.from.username ?? null,
+      firstName: ctx.from.first_name ?? null,
+      lastName: ctx.from.last_name ?? null,
       email,
       nowIso: nowIso(),
     });
     await ctx.reply(
-      `✅ Registered <code>${escapeHtml(email)}</code>. You can now be invited to matches.`,
+      `✅ Email <code>${escapeHtml(email)}</code> сохранён. Теперь вас можно приглашать на игры.`,
       { parse_mode: 'HTML' },
     );
   });
@@ -90,12 +92,12 @@ export function registerCommands(bot: Bot, db: DB): void {
   bot.command('create', async (ctx) => {
     if (!ctx.chat) return;
     if (ctx.chat.type === 'private') {
-      await ctx.reply('Add me to your team group and run /create there.');
+      await ctx.reply('Добавьте меня в группу команды и выполните /create там.');
       return;
     }
     if (!(await warnIfNotAdmin(ctx))) return;
-    await ctx.reply('Tap to create a new padel match:', {
-      reply_markup: createKeyboard(ctx.chat.id),
+    await ctx.reply('Нажмите, чтобы создать игру:', {
+      reply_markup: createKeyboard(ctx.chat.id, ctx.message?.message_thread_id),
     });
   });
 
@@ -103,27 +105,27 @@ export function registerCommands(bot: Bot, db: DB): void {
     if (!ctx.chat || !ctx.from) return;
     const me = getMember(db, ctx.chat.id, ctx.from.id);
     if (!me) {
-      await ctx.reply('Register first with /register you@gmail.com to see your matches.');
+      await ctx.reply('Сначала зарегистрируйтесь: /register you@gmail.com — и вы увидите свои игры.');
       return;
     }
     const events = getUpcomingForAttendee(db, ctx.chat.id, me.email, nowIso());
-    await renderList(ctx, db, events, 'You have no upcoming matches.');
+    await renderList(ctx, db, events, 'У вас нет ближайших игр.');
   });
 
   bot.command('allevents', async (ctx) => {
     if (!ctx.chat) return;
     const events = getUpcomingByChat(db, ctx.chat.id, nowIso());
-    await renderList(ctx, db, events, 'No upcoming matches for this group.');
+    await renderList(ctx, db, events, 'В этой группе нет ближайших игр.');
   });
 }
 
 /** Register the slash-command menu shown in Telegram clients. */
 export async function publishCommandMenu(bot: Bot): Promise<void> {
   await bot.api.setMyCommands([
-    { command: 'create', description: 'Create a new padel match' },
-    { command: 'myevents', description: 'Matches you are invited to' },
-    { command: 'allevents', description: 'All upcoming team matches' },
-    { command: 'register', description: 'Set your Google email' },
-    { command: 'help', description: 'How this bot works' },
+    { command: 'create', description: 'Создать игру' },
+    { command: 'myevents', description: 'Игры, на которые вас пригласили' },
+    { command: 'allevents', description: 'Все ближайшие игры команды' },
+    { command: 'register', description: 'Указать ваш Google-email' },
+    { command: 'help', description: 'Как работает бот' },
   ]);
 }

@@ -1,0 +1,177 @@
+/* Custom calendar (date picker) — bottom-sheet with a continuous vertical
+   scroll of month sections (Apple-Calendar style). Built in calendar.js. */
+.cal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.cal-overlay[hidden] {
+  display: none;
+}
+
+.cal-sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.cal-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cal-today-btn {
+  border: none;
+  background: transparent;
+  color: var(--link);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cal-today-btn:active {
+  opacity: 0.6;
+}
+
+/* Static weekday header — always visible above the scroll area */
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  padding-bottom: 6px;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--hint);
+  padding: 4px 0;
+}
+
+/* Scrollable month list */
+.cal-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cal-month-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--bg);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 10px 2px 6px;
+}
+
+.cal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px 0;
+  margin-bottom: 6px;
+}
+
+.cal-day {
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  width: 40px;
+  max-width: 100%;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Blank leading cells before the 1st of the month */
+.cal-day--empty {
+  visibility: hidden;
+  cursor: default;
+}
+
+/* Past days — not selectable */
+.cal-day--disabled {
+  color: var(--hint);
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+  text-decoration: line-through;
+}
+
+/* Today — ring outline (does not compete with the solid selection) */
+.cal-day--today {
+  box-shadow: inset 0 0 0 2px var(--btn-bg);
+  color: var(--btn-bg);
+  font-weight: 700;
+}
+
+/* Selected — solid fill (overrides the today ring) */
+.cal-day--selected {
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.cal-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.cal-save,
+.cal-cancel {
+  width: 100%;
+  min-height: 50px;
+  border: none;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cal-save {
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
+}
+
+.cal-cancel {
+  background-color: var(--secondary-bg);
+  color: var(--text);
+}
+
+.cal-save:active,
+.cal-cancel:active {
+  opacity: 0.85;
+}

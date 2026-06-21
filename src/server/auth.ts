@@ -32,11 +32,19 @@ export class AuthError extends Error {
   }
 }
 
-/** Parse the `start_param` ref. `c_<chatId>` (create) | `e_<surrogateId>` (edit). */
+/**
+ * Parse the `start_param` ref:
+ *   `c_<chatId>` or `c_<chatId>_<threadId>` (create, optional forum topic)
+ *   `e_<surrogateId>` (edit).
+ */
 export function parseStartParam(raw: string | undefined): StartRef {
   if (!raw) throw new AuthError(400, 'Missing start_param');
-  const create = /^c_(-?\d+)$/.exec(raw);
-  if (create) return { kind: 'create', chatId: Number(create[1]) };
+  const create = /^c_(-?\d+)(?:_(\d+))?$/.exec(raw);
+  if (create) {
+    const ref: StartRef = { kind: 'create', chatId: Number(create[1]) };
+    if (create[2]) ref.threadId = Number(create[2]);
+    return ref;
+  }
   const edit = /^e_(\d+)$/.exec(raw);
   if (edit) return { kind: 'edit', surrogateId: Number(edit[1]) };
   throw new AuthError(400, `Malformed start_param: ${raw}`);
@@ -104,7 +112,7 @@ export async function requireChatMember(
   userId: number,
 ): Promise<void> {
   const m = await getMembership(api, chatId, userId);
-  if (!m.isMember) throw new AuthError(403, 'You are not a member of this chat.');
+  if (!m.isMember) throw new AuthError(403, 'Вы не участник этого чата.');
 }
 
 /**
@@ -120,7 +128,7 @@ export async function requireEventEditor(
   if (event.creator_telegram_id === userId) return;
   const m = await getMembership(api, event.chat_id, userId);
   if (!m.isAdmin) {
-    throw new AuthError(403, 'Only the event creator or a chat admin can do this.');
+    throw new AuthError(403, 'Это может сделать только создатель события или администратор чата.');
   }
 }
 

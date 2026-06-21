@@ -14,6 +14,8 @@ export type MemberRow = {
   chat_id: number;
   telegram_user_id: number;
   telegram_username: string | null;
+  first_name: string | null;
+  last_name: string | null;
   email: string;
   created_at: string;
 };
@@ -33,6 +35,8 @@ export type EventRow = {
   end_utc: string;
   /** Original IANA zone the user entered the event in (for display/edit). */
   tz: string;
+  /** Forum topic the event was created in (null = General / non-forum group). */
+  message_thread_id: number | null;
   created_at: string;
 };
 
@@ -67,7 +71,7 @@ export type TelegramUser = {
 
 /** Parsed `start_param` reference carried in the signed initData. */
 export type StartRef =
-  | { kind: 'create'; chatId: number }
+  | { kind: 'create'; chatId: number; threadId?: number }
   | { kind: 'edit'; surrogateId: number };
 
 // ── Mini App API payloads ─────────────────────────────────────────────────────
@@ -75,6 +79,8 @@ export type StartRef =
 export type ApiMember = {
   telegramUserId: number;
   username: string | null;
+  firstName: string | null;
+  lastName: string | null;
   email: string;
 };
 

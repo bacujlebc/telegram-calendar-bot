@@ -17,7 +17,7 @@ import {
   dayBoundsUtc,
   localHour,
   localDate,
-  formatForDisplay,
+  formatWhenRu,
 } from '../time.js';
 import { safeSend } from '../telegram.js';
 import { escapeHtml, mention } from '../format.js';
@@ -52,14 +52,17 @@ async function runHourNudges(db: DB, api: Api, nowUtc: string): Promise<void> {
     // Claim first; a concurrent tick that loses gets false and skips.
     if (!claimHour(db, event.id)) continue;
 
-    const when = formatForDisplay(event.start_utc, cfg.TEAM_TIMEZONE);
+    const when = formatWhenRu(event.start_utc, event.end_utc, cfg.TEAM_TIMEZONE);
     const mentions = mentionsFor(db, event);
     const text =
-      `⏰ Padel in ~${cfg.REMINDER_LEAD_MINUTES} min: <b>${escapeHtml(event.title)}</b>\n` +
-      `🗓 ${when}` +
+      `⏰ Падел через ~${cfg.REMINDER_LEAD_MINUTES} мин: <b>${escapeHtml(event.title)}</b>\n` +
+      `📅 ${when}` +
       (mentions ? `\n${mentions}` : '');
 
-    const ok = await safeSend(db, api, event.chat_id, text, { parse_mode: 'HTML' });
+    const ok = await safeSend(db, api, event.chat_id, text, {
+      parse_mode: 'HTML',
+      message_thread_id: event.message_thread_id ?? undefined,
+    });
     if (ok) {
       markHourSent(db, event.id, nowIso());
     }
@@ -85,11 +88,11 @@ async function runMorningDigest(db: DB, api: Api, nowUtc: string): Promise<void>
     if (!claimMorningDigest(db, chatId, today, nowIso())) continue;
 
     const lines = todays.map((e) => {
-      const when = formatForDisplay(e.start_utc, cfg.TEAM_TIMEZONE);
+      const when = formatWhenRu(e.start_utc, e.end_utc, cfg.TEAM_TIMEZONE);
       const mentions = mentionsFor(db, e);
       return `🎾 <b>${escapeHtml(e.title)}</b> — ${when}${mentions ? `\n   ${mentions}` : ''}`;
     });
-    const text = `☀️ <b>Today's padel</b>\n\n${lines.join('\n')}`;
+    const text = `☀️ <b>Сегодня играем</b>\n\n${lines.join('\n')}`;
 
     const ok = await safeSend(db, api, chatId, text, { parse_mode: 'HTML' });
     if (!ok) {
@@ -99,11 +102,15 @@ async function runMorningDigest(db: DB, api: Api, nowUtc: string): Promise<void>
   }
 }
 
+// Morning digest temporarily disabled (per user request). The runMorningDigest
+// implementation is kept intact — flip this to true to bring it back.
+const DIGEST_ENABLED = false;
+
 /** One scheduler tick. Exposed for tests so a tick can be driven deterministically. */
 export async function runTick(db: DB, api: Api, nowUtc: string = nowIso()): Promise<void> {
   try {
     await runHourNudges(db, api, nowUtc);
-    await runMorningDigest(db, api, nowUtc);
+    if (DIGEST_ENABLED) await runMorningDigest(db, api, nowUtc);
   } catch (err) {
     log.error('scheduler tick failed', { err: err instanceof Error ? err.stack : String(err) });
   }

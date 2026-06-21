@@ -12,21 +12,26 @@ function miniAppUrl(startParam: string): string {
   return `https://t.me/${cfg.BOT_USERNAME}/${cfg.WEBAPP_SHORT_NAME}?startapp=${startParam}`;
 }
 
-/** "Create event" button → opens the Mini App in create mode for this chat. */
-export function createKeyboard(chatId: number): InlineKeyboard {
-  return new InlineKeyboard().url('➕ Create event', miniAppUrl(`c_${chatId}`));
+/**
+ * "Create event" button → opens the Mini App in create mode for this chat.
+ * `threadId` is the forum topic the command was run in (so the event remembers
+ * its topic); omitted/undefined in General or non-forum groups.
+ */
+export function createKeyboard(chatId: number, threadId?: number): InlineKeyboard {
+  const startParam = threadId ? `c_${chatId}_${threadId}` : `c_${chatId}`;
+  return new InlineKeyboard().url('➕ Создать игру', miniAppUrl(startParam));
 }
 
 /** Per-event row: ✏️ Edit (URL → edit mode) + 🗑 Cancel (callback). */
 export function eventKeyboard(surrogateId: number): InlineKeyboard {
   return new InlineKeyboard()
-    .url('✏️ Edit', miniAppUrl(`e_${surrogateId}`))
-    .text('🗑 Cancel', `cxl:${surrogateId}`);
+    .url('✏️ Изменить', miniAppUrl(`e_${surrogateId}`))
+    .text('🗑 Отменить', `cxl:${surrogateId}`);
 }
 
 /** Yes/No confirmation for a cancel. */
 export function confirmCancelKeyboard(surrogateId: number): InlineKeyboard {
   return new InlineKeyboard()
-    .text('✅ Yes, cancel', `cxlyes:${surrogateId}`)
-    .text('↩️ Keep it', `cxlno:${surrogateId}`);
+    .text('✅ Да, отменить', `cxlyes:${surrogateId}`)
+    .text('↩️ Оставить', `cxlno:${surrogateId}`);
 }

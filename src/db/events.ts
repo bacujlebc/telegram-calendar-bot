@@ -16,6 +16,7 @@ export type CreatePendingInput = {
   startUtc: string;
   endUtc: string;
   tz: string;
+  messageThreadId?: number | null;
   nowIso: string;
 };
 
@@ -24,11 +25,11 @@ export function createPending(db: DB, input: CreatePendingInput): number {
   const info = db
     .prepare(
       `INSERT INTO events
-         (idempotency_key, status, chat_id, creator_telegram_id, title, start_utc, end_utc, tz, created_at)
+         (idempotency_key, status, chat_id, creator_telegram_id, title, start_utc, end_utc, tz, message_thread_id, created_at)
        VALUES
-         (@idempotencyKey, 'pending', @chatId, @creatorTelegramId, @title, @startUtc, @endUtc, @tz, @nowIso)`,
+         (@idempotencyKey, 'pending', @chatId, @creatorTelegramId, @title, @startUtc, @endUtc, @tz, @messageThreadId, @nowIso)`,
     )
-    .run(input);
+    .run({ ...input, messageThreadId: input.messageThreadId ?? null });
   return Number(info.lastInsertRowid);
 }
 

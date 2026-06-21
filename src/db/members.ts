@@ -11,36 +11,46 @@ export type UpsertMemberInput = {
   chatId: number;
   telegramUserId: number;
   username: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   email: string;
   nowIso: string;
 };
 
-/** Insert or update a member; refreshes username + email, preserves created_at. */
+/** Insert or update a member; refreshes username/name + email, preserves created_at. */
 export function upsertMember(db: DB, input: UpsertMemberInput): void {
   db.prepare(
-    `INSERT INTO members (chat_id, telegram_user_id, telegram_username, email, created_at)
-     VALUES (@chatId, @telegramUserId, @username, @email, @nowIso)
+    `INSERT INTO members (chat_id, telegram_user_id, telegram_username, first_name, last_name, email, created_at)
+     VALUES (@chatId, @telegramUserId, @username, @firstName, @lastName, @email, @nowIso)
      ON CONFLICT(chat_id, telegram_user_id) DO UPDATE SET
        telegram_username = excluded.telegram_username,
+       first_name = excluded.first_name,
+       last_name = excluded.last_name,
        email = excluded.email`,
-  ).run(input);
+  ).run({
+    ...input,
+    firstName: input.firstName ?? null,
+    lastName: input.lastName ?? null,
+  });
 }
 
 /**
- * Refresh just the username for a (chat, user) if the member exists. Used on any
- * interaction (commands, callbacks) where we learn a fresh username but must not
- * create a half-registered member without an email.
+ * Refresh the username + display name for a (chat, user) if the member exists.
+ * Used on any interaction (commands, callbacks) where we learn fresh identity
+ * data but must not create a half-registered member without an email.
  */
-export function refreshUsername(
+export function refreshIdentity(
   db: DB,
   chatId: number,
   telegramUserId: number,
   username: string | null,
+  firstName: string | null,
+  lastName: string | null,
 ): void {
   db.prepare(
-    `UPDATE members SET telegram_username = ?
+    `UPDATE members SET telegram_username = ?, first_name = ?, last_name = ?
      WHERE chat_id = ? AND telegram_user_id = ?`,
-  ).run(username, chatId, telegramUserId);
+  ).run(username, firstName, lastName, chatId, telegramUserId);
 }
 
 export function getMember(

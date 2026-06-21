@@ -2,7 +2,7 @@ import { Bot, GrammyError, HttpError } from 'grammy';
 import type { DB } from '../db/index.js';
 import { getConfig } from '../config.js';
 import { upsertChat, setActive } from '../db/chats.js';
-import { refreshUsername } from '../db/members.js';
+import { refreshIdentity } from '../db/members.js';
 import { nowIso } from '../time.js';
 import { log } from '../logger.js';
 import { registerCommands, publishCommandMenu } from './commands.js';
@@ -22,7 +22,14 @@ export function createBot(db: DB): Bot {
     if (ctx.chat && ctx.chat.type !== 'private') {
       upsertChat(db, ctx.chat.id, nowIso());
       if (ctx.from) {
-        refreshUsername(db, ctx.chat.id, ctx.from.id, ctx.from.username ?? null);
+        refreshIdentity(
+          db,
+          ctx.chat.id,
+          ctx.from.id,
+          ctx.from.username ?? null,
+          ctx.from.first_name ?? null,
+          ctx.from.last_name ?? null,
+        );
       }
     }
     await next();

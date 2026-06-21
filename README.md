@@ -1,11 +1,12 @@
 # Telegram Padel Calendar Bot
 
-A Telegram bot for your padel team that creates events on a dedicated Google Calendar via a Mini App popup, sends invitations to registered members, and delivers two reminders per match: a 07:00 morning digest and a 1-hour-before nudge.
+A Telegram bot for your padel team that creates events on a dedicated Google Calendar via a Mini App popup, sends invitations to registered members, and sends a 1-hour-before reminder per match. All bot messages are in **Russian**. (A 07:00 morning digest is implemented but currently disabled — see `DIGEST_ENABLED` in `src/reminders/scheduler.ts`.)
 
 ## Documentation
 
 - **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — how to bring the bot back up locally after a reboot or tunnel restart (update `WEBAPP_URL` + BotFather, then `yarn start`).
 - **[docs/PLAN.md](docs/PLAN.md)** — the full implementation plan: architecture, key design decisions, DB schema, and the ADR.
+- **[docs/DESIGN_BRIEF.md](docs/DESIGN_BRIEF.md)** — the user-facing behavior: Mini App form, every bot message, and the end-to-end flows (in Russian).
 
 ## Architecture
 
@@ -15,7 +16,7 @@ The bot runs as a single always-on Node.js process combining:
 - **Express** — serves the Mini App web form (static HTML/JS) and JSON API endpoints
 - **googleapis** — creates/edits/deletes events on a dedicated "Padel" secondary Google Calendar; invites attendees by email
 - **better-sqlite3** — local SQLite database: members, events, attendee snapshots, and reminder outbox
-- **Scheduler** — a lightweight `setInterval` poller (every `REMINDER_POLL_SECONDS`) driving the morning 07:00 digest + 1-hour-before nudge per event
+- **Scheduler** — a lightweight `setInterval` poller (every `REMINDER_POLL_SECONDS`) driving the 1-hour-before nudge per event (the 07:00 morning digest is implemented but currently disabled via `DIGEST_ENABLED`)
 
 All datetimes are stored UTC and rendered in `TEAM_TIMEZONE`. OAuth uses a single personal Gmail account with a stored refresh token; the bot reads/writes only the dedicated Padel calendar, never the owner's personal calendar.
 
@@ -130,10 +131,12 @@ The bot runs as a **single instance**. For production, ensure:
 | Command | Description |
 |---|---|
 | `/start` / `/help` | Explains the bot and instructs members to `/register` their Google email. Warns if the bot isn't a group admin. |
-| `/register <email>` | Register your Google email (one per member per group). Required before creating/attending events. |
-| `/create` | Opens the Mini App to create an event (title, start/end time, participants, "include me" toggle). |
-| `/myevents` | Lists upcoming events where your email is an attendee. Each event has ✏️ Edit and 🗑 Cancel buttons. |
-| `/allevents` | Lists all upcoming events in the group. Each event has ✏️ Edit and 🗑 Cancel buttons. |
+| `/register <email>` | Register your Google email (one per member per group). Required before creating/attending events. Also captures the member's Telegram display name for participant lists. |
+| `/create` | Opens the Mini App to create a match. The event title is fixed ("Падел 🎾"); you pick a date (custom calendar, past dates disabled), start time, end time (auto-set to start +1h), and participants from the registered members (your own row is pre-checked). |
+| `/myevents` | Lists upcoming events where your email is an attendee. Each event has ✏️ Изменить and 🗑 Отменить buttons. |
+| `/allevents` | Lists all upcoming events in the group. Each event has ✏️ Изменить and 🗑 Отменить buttons. |
+
+> In **forum** groups, run `/create` inside the topic you want the event announced in — the event remembers that topic, and all its messages (confirmation, edit, reminder, cancel) post back into the same topic.
 
 ## Environment Variables
 
@@ -160,20 +163,27 @@ The bot runs as a **single instance**. For production, ensure:
 
 ## How It Works
 
-1. **Register:** Each team member runs `/register your-email@gmail.com` once per group
-2. **Create:** Any member runs `/create` → taps the button → Mini App form opens:
-   - Enter title, start time, end time
-   - Check "include me" (default: ✓) to add yourself as an attendee
-   - Pick participants from the registered members list
-   - Tap Create
-3. **Google sends invitations:** The event lands on the Padel calendar; Google emails invitations to all attendees. They may auto-appear in their calendars depending on their Google settings — they can RSVP/Add to confirm.
-4. **List & manage:** 
-   - `/myevents` shows events you're attending; `/allevents` shows all group events
-   - Tap ✏️ to edit (updates attendees and times, sends Google update emails)
-   - Tap 🗑 to cancel (deletes the event, sends Google cancellation emails)
-5. **Reminders:**
-   - **07:00 digest:** one message per group per day listing events later that day
-   - **1-hour nudge:** a reminder 60 minutes before each event
+1. **Register:** Each team member runs `/register your-email@gmail.com` once per group. This also stores their Telegram name so participant lists show real names instead of `@usernames`.
+2. **Create:** Any member runs `/create` → taps **➕ Создать игру** → the Mini App form opens:
+   - The title is fixed ("Падел 🎾") — there is no title field
+   - Pick the **date** in the custom calendar (vertical month scroll; past dates are disabled)
+   - Pick **start** time; **end** auto-fills to start +1h (editable)
+   - Tick participants from the registered members; **your own row is pre-checked** (there is no separate "include me" toggle)
+   - Tap **Добавить событие**
+3. **Confirmation in chat:** The bot posts a Russian confirmation into the same topic, e.g.:
+   > ✅ Новая игра: **Падел 🎾**
+   > 📅 Воскресенье, 21 июня, 19:00 — 20:00 вечера 🌆
+   >
+   > Игроки:
+   > 1. Имя Фамилия (clickable, links to the profile)
+4. **Google sends invitations:** The event lands on the Padel calendar; Google emails invitations to all attendees. They may auto-appear in their calendars depending on their Google settings — they can RSVP/Add to confirm.
+5. **List & manage:**
+   - `/myevents` shows events you're attending; `/allevents` shows all group events (Russian date + player count)
+   - Tap ✏️ Изменить to edit (updates attendees and times, sends Google update emails)
+   - Tap 🗑 Отменить to cancel (deletes the event, sends Google cancellation emails)
+6. **Reminders:**
+   - **1-hour nudge:** a reminder 60 minutes before each event, mentioning attendees, posted into the event's topic
+   - **07:00 digest:** implemented but **currently disabled** (toggle `DIGEST_ENABLED` in `src/reminders/scheduler.ts` to re-enable)
 
 ## Testing
 
@@ -214,7 +224,7 @@ yarn typecheck
 **Reminders not sending**
 - Ensure the bot is running as a single instance (not multiple processes).
 - Check that `TEAM_TIMEZONE` is a valid IANA timezone.
-- Verify `MORNING_REMINDER_HOUR` is a valid local hour (0–23).
+- The 1-hour nudge is the only reminder currently active. The 07:00 morning digest is disabled (`DIGEST_ENABLED = false` in `src/reminders/scheduler.ts`); `MORNING_REMINDER_HOUR` has no effect until it's re-enabled.
 
 ## Privacy
 
