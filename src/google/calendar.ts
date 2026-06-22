@@ -46,14 +46,24 @@ function mapResult(data: calendar_v3.Schema$Event): GoogleEventResult {
   };
 }
 
+/**
+ * `sendUpdates` controls whether Google emails attendees. Use 'all' for the
+ * high-signal moments (create, delete) and 'none' for incremental roster syncs
+ * (join/leave) so members aren't spammed on every change.
+ */
+export type SendUpdates = 'all' | 'none';
+
 export type CreateEventInput = {
   title: string;
   startUtc: string;
   endUtc: string;
   tz: string;
   attendeeEmails: string[];
+  /** Plain-text roster (incl. unregistered guests by name) shown in the event body. */
+  description?: string;
   idempotencyKey: string;
   chatId: number;
+  sendUpdates: SendUpdates;
 };
 
 export async function createEvent(input: CreateEventInput): Promise<GoogleEventResult> {
@@ -61,9 +71,10 @@ export async function createEvent(input: CreateEventInput): Promise<GoogleEventR
   const res = await withGoogleRetry('events.insert', () =>
     cal.events.insert({
       calendarId: calendarId(),
-      sendUpdates: 'all',
+      sendUpdates: input.sendUpdates,
       requestBody: {
         summary: input.title,
+        description: input.description,
         start: { dateTime: input.startUtc, timeZone: input.tz },
         end: { dateTime: input.endUtc, timeZone: input.tz },
         attendees: input.attendeeEmails.map((email) => ({ email })),
@@ -87,6 +98,8 @@ export type PatchEventInput = {
   endUtc: string;
   tz: string;
   attendeeEmails: string[];
+  description?: string;
+  sendUpdates: SendUpdates;
 };
 
 export class EtagConflictError extends Error {
@@ -109,9 +122,10 @@ export async function patchEvent(input: PatchEventInput): Promise<GoogleEventRes
         {
           calendarId: calendarId(),
           eventId: input.googleEventId,
-          sendUpdates: 'all',
+          sendUpdates: input.sendUpdates,
           requestBody: {
             summary: input.title,
+            description: input.description,
             start: { dateTime: input.startUtc, timeZone: input.tz },
             end: { dateTime: input.endUtc, timeZone: input.tz },
             attendees: input.attendeeEmails.map((email) => ({ email })),

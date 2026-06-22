@@ -2,8 +2,18 @@ import { Api, GrammyError } from 'grammy';
 import type { ChatMember } from 'grammy/types';
 import type { DB } from './db/index.js';
 import { setActive } from './db/chats.js';
+import { getConfig } from './config.js';
 import { nowIso } from './time.js';
 import { log } from './logger.js';
+
+/**
+ * Resolve which forum topic a padel message should go to: a configured fixed
+ * topic (`PADEL_TOPIC_ID`) wins over the event's own topic (where /create ran);
+ * with neither, the message goes to the General topic (`undefined`).
+ */
+export function topicThreadId(eventThreadId: number | null): number | undefined {
+  return getConfig().PADEL_TOPIC_ID ?? eventThreadId ?? undefined;
+}
 
 /**
  * Thin Telegram helpers shared by the bot, the API authorizer, and the

@@ -115,3 +115,36 @@
 .submit-btn:not(:disabled):active {
   opacity: 0.85;
 }
+
+/* Delete button (manage mode only) — destructive, secondary weight */
+.delete-btn {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 10px;
+  background-color: transparent;
+  color: #ff6b6b;
+  border: 1px solid #ff6b6b;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.delete-btn:not(:disabled):active {
+  opacity: 0.85;
+}
+
+/* Inline hint text */
+.hint {
+  display: block;
+  padding: 12px 2px;
+  font-size: 14px;
+  color: var(--hint);
+}

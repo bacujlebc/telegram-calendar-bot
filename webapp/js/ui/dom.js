@@ -9,5 +9,5 @@ export const datePill = document.getElementById('date-pill');
 export const startTimeInput = document.getElementById('start-time');
 export const endTimeInput = document.getElementById('end-time');
 export const endError = document.getElementById('end-error');
-export const membersList = document.getElementById('members-list');
 export const submitBtn = document.getElementById('submit-btn');
+export const deleteBtn = document.getElementById('delete-btn');

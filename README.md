@@ -1,6 +1,6 @@
 # Telegram Padel Calendar Bot
 
-A Telegram bot for your padel team that creates events on a dedicated Google Calendar via a Mini App popup, sends invitations to registered members, and sends a 1-hour-before reminder per match. All bot messages are in **Russian**. (A 07:00 morning digest is implemented but currently disabled — see `DIGEST_ENABLED` in `src/reminders/scheduler.ts`.)
+A Telegram bot for your padel team. Members join and leave a game roster directly in the chat using inline buttons; when enough players have gathered, the creator promotes the game to a dedicated Google Calendar. Registered players receive a Google Calendar invitation by email; unregistered players appear by name in the event description. The bot also sends a 1-hour-before reminder per match. All bot messages are in **Russian**. (A 07:00 morning digest is implemented but currently disabled — see `DIGEST_ENABLED` in `src/reminders/scheduler.ts`.)
 
 ## Documentation
 
@@ -12,10 +12,10 @@ A Telegram bot for your padel team that creates events on a dedicated Google Cal
 
 The bot runs as a single always-on Node.js process combining:
 
-- **grammY** (long-polling) — handles slash commands (`/create`, `/myevents`, `/allevents`, `/register`, `/help`)
+- **grammY** (long-polling) — handles slash commands (`/create`, `/myevents`, `/allevents`, `/register`, `/help`) and inline-button callbacks (join, leave, create game)
 - **Express** — serves the Mini App web form (static HTML/JS) and JSON API endpoints
-- **googleapis** — creates/edits/deletes events on a dedicated "Padel" secondary Google Calendar; invites attendees by email
-- **better-sqlite3** — local SQLite database: members, events, attendee snapshots, and reminder outbox
+- **googleapis** — creates/patches/deletes events on a dedicated "Padel" secondary Google Calendar; invites registered attendees by email; unregistered participants appear by name in the event description
+- **better-sqlite3** — local SQLite database: members, events, participants, attendee snapshots, and reminder outbox
 - **Scheduler** — a lightweight `setInterval` poller (every `REMINDER_POLL_SECONDS`) driving the 1-hour-before nudge per event (the 07:00 morning digest is implemented but currently disabled via `DIGEST_ENABLED`)
 
 All datetimes are stored UTC and rendered in `TEAM_TIMEZONE`. OAuth uses a single personal Gmail account with a stored refresh token; the bot reads/writes only the dedicated Padel calendar, never the owner's personal calendar.
@@ -130,13 +130,13 @@ The bot runs as a **single instance**. For production, ensure:
 
 | Command | Description |
 |---|---|
-| `/start` / `/help` | Explains the bot and instructs members to `/register` their Google email. Warns if the bot isn't a group admin. |
-| `/register <email>` | Register your Google email (one per member per group). Required before creating/attending events. Also captures the member's Telegram display name for participant lists. |
-| `/create` | Opens the Mini App to create a match. The event title is fixed ("Падел 🎾"); you pick a date (custom calendar, past dates disabled), start time, end time (auto-set to start +1h), and participants from the registered members (your own row is pre-checked). |
-| `/myevents` | Lists upcoming events where your email is an attendee. Each event has ✏️ Изменить and 🗑 Отменить buttons. |
-| `/allevents` | Lists all upcoming events in the group. Each event has ✏️ Изменить and 🗑 Отменить buttons. |
+| `/start` / `/help` | Explains the bot and how to use it. Warns if the bot isn't a group admin. |
+| `/register <email>` | Save your Google email (optional — you can join games without it). With an email you get a Google Calendar invitation when the game is created. Also stores your Telegram display name for participant lists. |
+| `/create` | Opens the Mini App to set date and time, then posts a live roster card in the chat. The event title is fixed ("Падел 🎾"). |
+| `/myevents` | Lists upcoming games where you are a participant (no registration required). Each event has a single ⚙️ Управление button. |
+| `/allevents` | Lists all upcoming games in the group. Each event has a single ⚙️ Управление button. |
 
-> In **forum** groups, run `/create` inside the topic you want the event announced in — the event remembers that topic, and all its messages (confirmation, edit, reminder, cancel) post back into the same topic.
+> In **forum** groups, run `/create` inside the topic you want the game posted in — the roster card and all subsequent messages (reminders, deletion notice) appear in that same topic.
 
 ## Environment Variables
 
@@ -152,37 +152,53 @@ The bot runs as a **single instance**. For production, ensure:
 | `GOOGLE_SCOPE` | Calendar scope (default: `calendar.app.created`; fallback: `calendar`) |
 | `PADEL_CALENDAR_ID` | Google Calendar ID for the dedicated "Padel" calendar (persisted by `setup-calendar`) |
 | `TEAM_TIMEZONE` | IANA timezone for the team (e.g., `Europe/Chisinau`) |
+| `PADEL_TOPIC_ID` | Optional forum topic id. When set, **all** padel messages (roster, reminders, deletion notice, digest) go to that one topic, overriding the topic of `/create`. Empty → each event uses the topic it was created in. |
 | `WEBAPP_URL` | Public HTTPS URL where the Mini App is served |
 | `INITDATA_MAX_AGE_SECONDS` | Max age of Telegram `initData` (default: 3600 = 1 hour) |
 | `MORNING_REMINDER_HOUR` | Local hour (in `TEAM_TIMEZONE`) for the 07:00 morning digest (default: 7) |
 | `REMINDER_LEAD_MINUTES` | Minutes before an event to send the nudge reminder (default: 60) |
 | `REMINDER_POLL_SECONDS` | Scheduler tick interval (default: 60) |
+| `MIN_PLAYERS` | Players needed before the «▶️ Создать игру» button appears and the game hits the calendar (default: 4, integer ≥ 2) |
 | `ADMIN_TELEGRAM_ID` | Your Telegram user ID; receives health alerts and re-auth notifications |
 | `PORT` | HTTP port (default: 3000) |
 | `DB_PATH` | SQLite database file path (default: `./data/bot.sqlite`) |
 
 ## How It Works
 
-1. **Register:** Each team member runs `/register your-email@gmail.com` once per group. This also stores their Telegram name so participant lists show real names instead of `@usernames`.
-2. **Create:** Any member runs `/create` → taps **➕ Создать игру** → the Mini App form opens:
+1. **Register (optional):** Run `/register your-email@gmail.com` once per group to save your Google email. Without a registered email you can still join games — you just won't receive a Google Calendar invitation (your name will appear in the event description instead).
+2. **Create:** Any member runs `/create` → taps **➕ Создать игру** → the Mini App opens:
    - The title is fixed ("Падел 🎾") — there is no title field
    - Pick the **date** in the custom calendar (vertical month scroll; past dates are disabled)
    - Pick **start** time; **end** auto-fills to start +1h (editable)
-   - Tick participants from the registered members; **your own row is pre-checked** (there is no separate "include me" toggle)
-   - Tap **Добавить событие**
-3. **Confirmation in chat:** The bot posts a Russian confirmation into the same topic, e.g.:
-   > ✅ Новая игра: **Падел 🎾**
-   > 📅 Воскресенье, 21 июня, 19:00 — 20:00 вечера 🌆
-   >
-   > Игроки:
-   > 1. Имя Фамилия (clickable, links to the profile)
-4. **Google sends invitations:** The event lands on the Padel calendar; Google emails invitations to all attendees. They may auto-appear in their calendars depending on their Google settings — they can RSVP/Add to confirm.
-5. **List & manage:**
-   - `/myevents` shows events you're attending; `/allevents` shows all group events (Russian date + player count)
-   - Tap ✏️ Изменить to edit (updates attendees and times, sends Google update emails)
-   - Tap 🗑 Отменить to cancel (deletes the event, sends Google cancellation emails)
-6. **Reminders:**
-   - **1-hour nudge:** a reminder 60 minutes before each event, mentioning attendees, posted into the event's topic
+   - Tap **Создать**
+   - The bot posts a live **roster card** in the chat (the creator is automatically added as the first participant)
+3. **Gathering:** Anyone in the group taps **✅ Записаться** on the roster card to join. Each join or leave silently deletes the old card and reposts a fresh one so the current roster always floats to the bottom. The roster shows filled slots and empty placeholders up to `MIN_PLAYERS` (default 4):
+   ```
+   🎾 Падел 🎾
+   📅 <русская дата>
+   👥 Состав: 2/4+
+
+   1. ✅ Имя ✉️ (кликабельно)
+   2. ✅ Имя
+   3. ⏳ Свободно
+   4. ⏳ Свободно
+
+   ⏳ Нужно ещё 2
+   ✉️ — получит инвайт в календарь
+   ```
+   The `✉️` marker flags players who registered an email (`/register`) and will therefore receive a Google Calendar invite. It and the legend line only appear once at least one player is registered.
+4. **Promote to calendar:** Once `MIN_PLAYERS` players have joined, the **▶️ Создать игру** button appears. Only the creator can press it. On press:
+   - Players who have run `/register` (have a saved email) become Google Calendar **attendees** — they receive an invitation by email
+   - Unregistered players are listed by name in the event **description** so the full roster is visible in the calendar
+   - The roster card is reposted with a notification ping; its status line updates to `✅ Игра создана в календаре`
+   - The ▶️ button disappears; join/leave continue to work and silently patch Google's attendee list
+5. **Manage:** Every roster card (and each `/myevents`/`/allevents` entry) has a single **⚙️ Управление** button. It opens the Mini App management screen (creator only — the server enforces this with HTTP 403 for anyone else). The management screen lets the creator edit the date/time or delete the event:
+   - **Edit** (Сохранить) — patches Google with the new schedule; sends update emails to registered attendees
+   - **Delete** (🗑 Удалить событие, with confirm) — removes the event from Google, deletes the roster card, and posts `❌ Игра удалена: **Падел 🎾**` to the chat
+6. **Empty gathering auto-delete:** If the last player leaves a `gathering` event (one not yet promoted to the calendar), the event and its roster card are silently removed.
+7. **Stale gathering cleanup:** A `gathering` whose start time passes without being promoted is tombstoned: the roster card is edited to `❌ Падел 🎾 — игра не состоялась (не набралось игроков).` and the local row is dropped.
+8. **Reminders:**
+   - **1-hour nudge:** a reminder `REMINDER_LEAD_MINUTES` minutes before each active event, mentioning all participants by name, posted into the event's topic
    - **07:00 digest:** implemented but **currently disabled** (toggle `DIGEST_ENABLED` in `src/reminders/scheduler.ts` to re-enable)
 
 ## Testing

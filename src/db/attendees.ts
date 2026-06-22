@@ -40,14 +40,3 @@ export function getAttendees(db: DB, eventId: number): AttendeeRow[] {
     .prepare(`SELECT * FROM event_attendees WHERE event_id = ? ORDER BY email`)
     .all(eventId) as AttendeeRow[];
 }
-
-/** Attendees that map to a known telegram user — for @-mentions in reminders. */
-export function getMentionableAttendees(db: DB, eventId: number): AttendeeRow[] {
-  return db
-    .prepare(
-      `SELECT * FROM event_attendees
-        WHERE event_id = ? AND telegram_user_id IS NOT NULL
-        ORDER BY email`,
-    )
-    .all(eventId) as AttendeeRow[];
-}

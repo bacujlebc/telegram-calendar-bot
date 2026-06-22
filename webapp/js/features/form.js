@@ -1,24 +1,17 @@
-// Event form feature: start_param parsing, create/edit defaults, prefill,
-// validation, and submit (POST create / PATCH edit).
+// Event form feature: start_param parsing, create/manage defaults, prefill,
+// validation, submit (POST create / PATCH edit) and delete (manage mode).
+//
+// Attendees are NOT picked here anymore — players join via the chat roster
+// buttons. The form only sets the schedule. In manage mode (e_<sid>) the creator
+// also gets a Delete button; the server enforces creator-only access.
 
 import { EVENT_TITLE } from '../config.js';
 import { todayYmd, timeStr, nextHalfHour, plusOneHour } from '../datetime.js';
-import {
-  getSelectedDate,
-  setSelectedDate,
-  setEndManuallyEdited,
-} from '../state/formState.js';
-import {
-  formTitle,
-  startTimeInput,
-  endTimeInput,
-  endError,
-  submitBtn,
-} from '../ui/dom.js';
+import { getSelectedDate, setSelectedDate, setEndManuallyEdited } from '../state/formState.js';
+import { formTitle, startTimeInput, endTimeInput, endError, submitBtn, deleteBtn } from '../ui/dom.js';
 import { showError, hideError } from '../ui/feedback.js';
 import { apiFetch } from '../api/client.js';
-import { getCheckedUserIds, setCheckedUserIds, checkUserId } from './members.js';
-import { tg, currentUserId } from '../telegram.js';
+import { tg } from '../telegram.js';
 
 export function parseStartParam(param) {
   if (!param) return null;
@@ -53,20 +46,13 @@ export async function prefillForm(surrogateId) {
   startTimeInput.value = (event.start || '').slice(11, 16);
   endTimeInput.value = (event.end || '').slice(11, 16);
   setEndManuallyEdited(true); // don't auto-rewrite a saved end time
-
-  if (Array.isArray(event.attendeeUserIds)) {
-    setCheckedUserIds(event.attendeeUserIds);
-  }
-
-  // Backend excludes the viewer from attendeeUserIds and flags includeMe instead.
-  if (event.includeMe && currentUserId !== null) {
-    checkUserId(currentUserId);
-  }
 }
 
 export function renderForm(mode) {
-  formTitle.textContent = mode === 'edit' ? 'Изменить запись' : 'Новая запись на игру';
-  submitBtn.textContent = mode === 'edit' ? 'Сохранить' : 'Добавить событие';
+  const isEdit = mode === 'edit';
+  formTitle.textContent = isEdit ? 'Управление игрой' : 'Новая игра';
+  submitBtn.textContent = isEdit ? 'Сохранить' : 'Создать';
+  deleteBtn.hidden = !isEdit;
 }
 
 export function validateDates() {
@@ -102,13 +88,10 @@ export async function handleSubmit(e, context) {
 
   const selectedDate = getSelectedDate();
   const body = {
-    title:           EVENT_TITLE,
-    start:           `${selectedDate}T${startTimeInput.value}`,
-    end:             `${selectedDate}T${endTimeInput.value}`,
-    tz:              Intl.DateTimeFormat().resolvedOptions().timeZone,
-    attendeeUserIds: getCheckedUserIds(),
-    // "Include me" is gone — the viewer includes themselves via their own row.
-    includeMe:       false,
+    title: EVENT_TITLE,
+    start: `${selectedDate}T${startTimeInput.value}`,
+    end:   `${selectedDate}T${endTimeInput.value}`,
+    tz:    Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 
   try {
@@ -125,4 +108,22 @@ export async function handleSubmit(e, context) {
     showError(err.message || 'Что-то пошло не так. Попробуйте ещё раз.');
     submitBtn.disabled = false;
   }
+}
+
+export function handleDelete(context) {
+  if (context.mode !== 'edit') return;
+
+  tg.showConfirm('Удалить эту игру?', async (confirmed) => {
+    if (!confirmed) return;
+
+    hideError();
+    deleteBtn.disabled = true;
+    try {
+      await apiFetch(`/api/events/${context.surrogateId}`, { method: 'DELETE' });
+      tg.close();
+    } catch (err) {
+      showError(err.message || 'Не удалось удалить. Попробуйте ещё раз.');
+      deleteBtn.disabled = false;
+    }
+  });
 }

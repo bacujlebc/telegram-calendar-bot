@@ -4,27 +4,21 @@ import { IANAZone } from 'luxon';
 import type { Api } from 'grammy';
 import type { DB } from '../../db/index.js';
 import { getById } from '../../db/events.js';
-import { getCtx, requireChatMember, requireEventEditor, AuthError } from '../auth.js';
-import {
-  createEvent,
-  editEvent,
-  toEventDetail,
-} from '../../events/service.js';
-import { safeSend } from '../../telegram.js';
-import { formatWhenRu } from '../../time.js';
-import { getConfig } from '../../config.js';
-import { escapeHtml, renderPlayers } from '../../format.js';
-import type { EventRow } from '../../types.js';
+import { getCtx, requireChatMember, requireEventCreator, AuthError } from '../auth.js';
+import { createGathering, editEventSchedule, cancelEvent, toEventDetail } from '../../events/service.js';
+import { repostRoster, deleteRosterMessage, withEventLock } from '../../events/roster.js';
+import { safeSend, topicThreadId } from '../../telegram.js';
+import { escapeHtml } from '../../format.js';
+import type { EventRow, TelegramUser } from '../../types.js';
 
 const WALL_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
+// Attendees are no longer picked here — players join via the chat roster buttons.
 const EventBodySchema = z.object({
   title: z.string().min(1).max(200),
   start: z.string().regex(WALL_CLOCK, 'start must be YYYY-MM-DDTHH:mm'),
   end: z.string().regex(WALL_CLOCK, 'end must be YYYY-MM-DDTHH:mm'),
   tz: z.string().refine((tz) => IANAZone.isValidZone(tz), 'invalid IANA timezone'),
-  attendeeUserIds: z.array(z.number().int()).max(100),
-  includeMe: z.boolean(),
 });
 
 function parseSurrogate(raw: string): number {
@@ -33,17 +27,25 @@ function parseSurrogate(raw: string): number {
   return n;
 }
 
-function getActiveEvent(db: DB, surrogateId: number): EventRow {
+function getLiveEvent(db: DB, surrogateId: number): EventRow {
   const event = getById(db, surrogateId);
   if (!event || event.status === 'cancelled') throw new AuthError(404, 'Событие не найдено.');
   return event;
 }
 
+function creatorIdentity(user: TelegramUser) {
+  return {
+    id: user.id,
+    username: user.username ?? null,
+    firstName: user.firstName ?? null,
+    lastName: user.lastName ?? null,
+  };
+}
 
 export function eventsRouter(db: DB, api: Api): Router {
   const router = Router();
 
-  // POST /api/events — create (create-mode start_param only).
+  // POST /api/events — create a gathering (any chat member). Creator auto-joins.
   router.post('/events', async (req, res, next) => {
     try {
       const { user, startRef } = getCtx(res);
@@ -52,66 +54,70 @@ export function eventsRouter(db: DB, api: Api): Router {
       await requireChatMember(api, chatId, user.id);
 
       const body = EventBodySchema.parse(req.body);
-      const { surrogateId } = await createEvent(db, {
+      const { surrogateId } = createGathering(db, {
         chatId,
-        creatorId: user.id,
+        creator: creatorIdentity(user),
         messageThreadId: startRef.threadId ?? null,
         ...body,
       });
 
-      const event = getById(db, surrogateId)!;
-      const tz = getConfig().TEAM_TIMEZONE;
-      await safeSend(
-        db,
-        api,
-        chatId,
-        `✅ Новая игра: <b>${escapeHtml(event.title)}</b>\n` +
-          `📅 ${formatWhenRu(event.start_utc, event.end_utc, tz)}\n\n` +
-          renderPlayers(db, event),
-        { parse_mode: 'HTML', message_thread_id: event.message_thread_id ?? undefined },
-      );
-
+      await repostRoster(db, api, surrogateId);
       res.json({ surrogateId });
     } catch (err) {
       next(err);
     }
   });
 
-  // GET /api/events/:sid — prefill for the edit form.
+  // GET /api/events/:sid — management prefill (creator only).
   router.get('/events/:sid', async (req, res, next) => {
     try {
       const { user } = getCtx(res);
       const surrogateId = parseSurrogate(req.params.sid);
-      const event = getActiveEvent(db, surrogateId);
-      await requireEventEditor(api, event, user.id);
-      res.json(toEventDetail(db, event, user.id));
+      const event = getLiveEvent(db, surrogateId);
+      await requireEventCreator(event, user.id);
+      res.json(toEventDetail(event));
     } catch (err) {
       next(err);
     }
   });
 
-  // PATCH /api/events/:sid — edit via events.patch + If-Match.
+  // PATCH /api/events/:sid — edit the schedule (creator only).
   router.patch('/events/:sid', async (req, res, next) => {
     try {
       const { user } = getCtx(res);
       const surrogateId = parseSurrogate(req.params.sid);
-      const event = getActiveEvent(db, surrogateId);
-      await requireEventEditor(api, event, user.id);
+      const event = getLiveEvent(db, surrogateId);
+      await requireEventCreator(event, user.id);
 
       const body = EventBodySchema.parse(req.body);
-      await editEvent(db, event, { ...body, submitterId: user.id });
+      await withEventLock(surrogateId, async () => {
+        await editEventSchedule(db, event, body);
+        await repostRoster(db, api, surrogateId);
+      });
 
-      const updated = getById(db, surrogateId)!;
-      const tz = getConfig().TEAM_TIMEZONE;
-      await safeSend(
-        db,
-        api,
-        event.chat_id,
-        `✏️ Игра изменена: <b>${escapeHtml(updated.title)}</b>\n` +
-          `📅 ${formatWhenRu(updated.start_utc, updated.end_utc, tz)}\n\n` +
-          renderPlayers(db, updated),
-        { parse_mode: 'HTML', message_thread_id: updated.message_thread_id ?? undefined },
-      );
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // DELETE /api/events/:sid — delete the event (creator only).
+  router.delete('/events/:sid', async (req, res, next) => {
+    try {
+      const { user } = getCtx(res);
+      const surrogateId = parseSurrogate(req.params.sid);
+      const event = getLiveEvent(db, surrogateId);
+      await requireEventCreator(event, user.id);
+
+      await withEventLock(surrogateId, async () => {
+        await deleteRosterMessage(db, api, surrogateId);
+        await cancelEvent(db, event);
+      });
+
+      await safeSend(db, api, event.chat_id, `❌ Игра удалена: <b>${escapeHtml(event.title)}</b>`, {
+        parse_mode: 'HTML',
+        message_thread_id: topicThreadId(event.message_thread_id),
+      });
 
       res.json({ ok: true });
     } catch (err) {

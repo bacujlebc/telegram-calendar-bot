@@ -116,19 +116,12 @@ export async function requireChatMember(
 }
 
 /**
- * Require the user to be allowed to edit/cancel `event`: either its creator or an
- * admin of the event's chat. Membership is resolved live so a demoted admin
- * loses access immediately.
+ * Require the user to be the event's creator. Management (edit schedule, delete,
+ * promote) belongs to the creator only — chat admins get no special power here.
  */
-export async function requireEventEditor(
-  api: Api,
-  event: EventRow,
-  userId: number,
-): Promise<void> {
-  if (event.creator_telegram_id === userId) return;
-  const m = await getMembership(api, event.chat_id, userId);
-  if (!m.isAdmin) {
-    throw new AuthError(403, 'Это может сделать только создатель события или администратор чата.');
+export function requireEventCreator(event: EventRow, userId: number): void {
+  if (event.creator_telegram_id !== userId) {
+    throw new AuthError(403, 'Управлять игрой может только её создатель.');
   }
 }
 

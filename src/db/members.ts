@@ -69,22 +69,6 @@ export function getMembersByChat(db: DB, chatId: number): MemberRow[] {
     .all(chatId) as MemberRow[];
 }
 
-/** Look up registered members by their telegram ids within one chat. */
-export function getMembersByIds(
-  db: DB,
-  chatId: number,
-  telegramUserIds: number[],
-): MemberRow[] {
-  if (telegramUserIds.length === 0) return [];
-  const placeholders = telegramUserIds.map(() => '?').join(',');
-  return db
-    .prepare(
-      `SELECT * FROM members
-       WHERE chat_id = ? AND telegram_user_id IN (${placeholders})`,
-    )
-    .all(chatId, ...telegramUserIds) as MemberRow[];
-}
-
 /** Find a chat-scoped member by email (used to map attendees back to users). */
 export function getMemberByEmail(
   db: DB,

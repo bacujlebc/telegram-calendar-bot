@@ -1,10 +1,15 @@
 import { InlineKeyboard } from 'grammy';
 import { getConfig } from '../config.js';
+import type { EventRow } from '../types.js';
 
 /**
  * Inline keyboards. In groups, a Mini App must be opened via a *direct link* URL
  * button (`web_app` buttons are private-chat only — PLAN Decision 1). The chat /
  * event ref travels in `startapp`, which is part of the signed initData.
+ *
+ * Inline keyboards are identical for every viewer, so management actions can't be
+ * shown only to the creator. Instead the roster carries a single "⚙️ Управление"
+ * URL button to the Mini App, where the server enforces creator-only access.
  */
 
 function miniAppUrl(startParam: string): string {
@@ -22,16 +27,26 @@ export function createKeyboard(chatId: number, threadId?: number): InlineKeyboar
   return new InlineKeyboard().url('➕ Создать игру', miniAppUrl(startParam));
 }
 
-/** Per-event row: ✏️ Edit (URL → edit mode) + 🗑 Cancel (callback). */
-export function eventKeyboard(surrogateId: number): InlineKeyboard {
-  return new InlineKeyboard()
-    .url('✏️ Изменить', miniAppUrl(`e_${surrogateId}`))
-    .text('🗑 Отменить', `cxl:${surrogateId}`);
+/** Single management entry → Mini App (`e_<sid>`), creator-only enforced server-side. */
+export function manageKeyboard(surrogateId: number): InlineKeyboard {
+  return new InlineKeyboard().url('⚙️ Управление', miniAppUrl(`e_${surrogateId}`));
 }
 
-/** Yes/No confirmation for a cancel. */
-export function confirmCancelKeyboard(surrogateId: number): InlineKeyboard {
-  return new InlineKeyboard()
-    .text('✅ Да, отменить', `cxlyes:${surrogateId}`)
-    .text('↩️ Оставить', `cxlno:${surrogateId}`);
+/**
+ * Live roster keyboard: Join/Leave for everyone, "Создать игру" once enough
+ * players have gathered (gathering only), and the management entry. The
+ * creator-only gate on "Создать игру"/management is enforced when tapped.
+ */
+export function rosterKeyboard(event: EventRow, participantCount: number): InlineKeyboard {
+  const kb = new InlineKeyboard()
+    .text('✅ Записаться', `join:${event.id}`)
+    .text('🚪 Выписаться', `leave:${event.id}`)
+    .row();
+
+  if (event.status === 'gathering' && participantCount >= getConfig().MIN_PLAYERS) {
+    kb.text('▶️ Создать игру', `mkgame:${event.id}`).row();
+  }
+
+  kb.url('⚙️ Управление', miniAppUrl(`e_${event.id}`));
+  return kb;
 }

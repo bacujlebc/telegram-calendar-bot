@@ -21,6 +21,13 @@ const intFromString = (def: number) =>
     .transform((v) => (v === undefined || v.trim() === '' ? String(def) : v.trim()))
     .pipe(z.coerce.number().int());
 
+// Optional positive int → null when unset/empty.
+const optionalPositiveInt = z
+  .string()
+  .optional()
+  .transform((v) => (v && v.trim() !== '' ? v.trim() : null))
+  .pipe(z.union([z.null(), z.coerce.number().int().positive()]));
+
 const EnvSchema = z.object({
   // Telegram
   BOT_TOKEN: nonEmpty,
@@ -37,11 +44,16 @@ const EnvSchema = z.object({
 
   // App
   TEAM_TIMEZONE: ianaTimezone,
+  // Optional: force ALL padel messages into one forum topic (overrides the topic
+  // captured from /create). Unset → messages follow the event's own topic.
+  PADEL_TOPIC_ID: optionalPositiveInt,
   WEBAPP_URL: nonEmpty.pipe(z.string().url()),
   INITDATA_MAX_AGE_SECONDS: intFromString(3600).pipe(z.number().int().positive()),
   MORNING_REMINDER_HOUR: intFromString(7).pipe(z.number().int().min(0).max(23)),
   REMINDER_LEAD_MINUTES: intFromString(60).pipe(z.number().int().positive()),
   REMINDER_POLL_SECONDS: intFromString(60).pipe(z.number().int().positive()),
+  // Minimum players before "Создать игру" appears and the game can hit the calendar.
+  MIN_PLAYERS: intFromString(4).pipe(z.number().int().min(2)),
   ADMIN_TELEGRAM_ID: intFromString(0).pipe(z.number().int()),
   PORT: intFromString(3000).pipe(z.number().int().positive()),
   DB_PATH: trimmed

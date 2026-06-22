@@ -19,6 +19,12 @@
   padding: 0;
 }
 
+/* The `hidden` attribute must beat component `display` rules (e.g. .delete-btn,
+   #event-form), which otherwise win by source order / specificity. */
+[hidden] {
+  display: none !important;
+}
+
 /* Set background/text immediately so there is no flash */
 body {
   background-color: var(--bg);

@@ -1,7 +1,7 @@
 import type { Api } from 'grammy';
 import type { DB } from '../db/index.js';
 import { getActiveStartingBetween } from '../db/events.js';
-import { getMentionableAttendees } from '../db/attendees.js';
+import { getParticipants } from '../db/participants.js';
 import { getActiveChats, isActive } from '../db/chats.js';
 import {
   claimHour,
@@ -9,7 +9,6 @@ import {
   claimMorningDigest,
   releaseMorningDigest,
 } from '../db/outbox.js';
-import { getMember } from '../db/members.js';
 import { getConfig } from '../config.js';
 import {
   nowIso,
@@ -19,8 +18,8 @@ import {
   localDate,
   formatWhenRu,
 } from '../time.js';
-import { safeSend } from '../telegram.js';
-import { escapeHtml, mention } from '../format.js';
+import { safeSend, topicThreadId } from '../telegram.js';
+import { escapeHtml, mention, participantDisplayName } from '../format.js';
 import { log } from '../logger.js';
 import type { EventRow } from '../types.js';
 
@@ -34,12 +33,10 @@ import type { EventRow } from '../types.js';
  */
 
 function mentionsFor(db: DB, event: EventRow): string {
-  const attendees = getMentionableAttendees(db, event.id);
-  const names = attendees.map((a) => {
-    const m = a.telegram_user_id ? getMember(db, event.chat_id, a.telegram_user_id) : undefined;
-    const label = m?.telegram_username ? `@${m.telegram_username}` : a.email;
-    return mention(a.telegram_user_id, label);
-  });
+  const participants = getParticipants(db, event.id);
+  const names = participants.map((p) =>
+    mention(p.telegram_user_id, participantDisplayName(db, event.chat_id, p)),
+  );
   return names.join(' ');
 }
 
@@ -61,7 +58,7 @@ async function runHourNudges(db: DB, api: Api, nowUtc: string): Promise<void> {
 
     const ok = await safeSend(db, api, event.chat_id, text, {
       parse_mode: 'HTML',
-      message_thread_id: event.message_thread_id ?? undefined,
+      message_thread_id: topicThreadId(event.message_thread_id),
     });
     if (ok) {
       markHourSent(db, event.id, nowIso());
@@ -94,7 +91,10 @@ async function runMorningDigest(db: DB, api: Api, nowUtc: string): Promise<void>
     });
     const text = `☀️ <b>Сегодня играем</b>\n\n${lines.join('\n')}`;
 
-    const ok = await safeSend(db, api, chatId, text, { parse_mode: 'HTML' });
+    const ok = await safeSend(db, api, chatId, text, {
+      parse_mode: 'HTML',
+      message_thread_id: topicThreadId(null),
+    });
     if (!ok) {
       // Roll back the claim so a later tick retries the digest.
       releaseMorningDigest(db, chatId, today);

@@ -3,7 +3,7 @@
 
 import { startParam } from './telegram.js';
 import { plusOneHour } from './datetime.js';
-import { datePill, form, startTimeInput, endTimeInput } from './ui/dom.js';
+import { datePill, form, startTimeInput, endTimeInput, deleteBtn } from './ui/dom.js';
 import { setLoading, showForm, showError } from './ui/feedback.js';
 import {
   getSelectedDate,
@@ -11,7 +11,6 @@ import {
   isEndManuallyEdited,
   setEndManuallyEdited,
 } from './state/formState.js';
-import { loadMembers } from './features/members.js';
 import { openCalendar } from './features/calendar.js';
 import {
   parseStartParam,
@@ -20,6 +19,7 @@ import {
   renderForm,
   validateDates,
   handleSubmit,
+  handleDelete,
 } from './features/form.js';
 
 async function init() {
@@ -31,7 +31,6 @@ async function init() {
   }
 
   try {
-    await loadMembers(context.mode);
     renderForm(context.mode);
 
     if (context.mode === 'edit') {
@@ -65,6 +64,10 @@ async function init() {
 
     form.addEventListener('submit', function (e) {
       handleSubmit(e, context);
+    });
+
+    deleteBtn.addEventListener('click', function () {
+      handleDelete(context);
     });
   } catch (err) {
     setLoading(false);

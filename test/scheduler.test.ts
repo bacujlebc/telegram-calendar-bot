@@ -4,7 +4,7 @@ import { openDb, type DB } from '../src/db/index.js';
 import { upsertMember } from '../src/db/members.js';
 import { upsertChat, setActive } from '../src/db/chats.js';
 import { createPending, activate } from '../src/db/events.js';
-import { replaceAttendees } from '../src/db/attendees.js';
+import { addParticipant } from '../src/db/participants.js';
 import { runTick } from '../src/reminders/scheduler.js';
 
 const CHAT = -100;
@@ -28,7 +28,7 @@ function seedEvent(db: DB, startUtc: string, title = 'Padel'): number {
     nowIso: NOW_SEED,
   });
   activate(db, sid, `g-${sid}`, '"e1"');
-  replaceAttendees(db, sid, [{ email: 'alice@x.com', telegramUserId: 1, responseStatus: null }]);
+  addParticipant(db, sid, { id: 1, username: 'alice', firstName: 'Alice', lastName: null }, NOW_SEED);
   return sid;
 }
 

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
 import { openDb, migrate } from '../src/db/index.js';
 import { upsertMember, getMember, getMembersByChat } from '../src/db/members.js';
-import { createPending, activate, getBySurrogate, getUpcomingForAttendee } from '../src/db/events.js';
-import { replaceAttendees } from '../src/db/attendees.js';
+import { createPending, activate, getBySurrogate } from '../src/db/events.js';
+import { addParticipant, getUpcomingForParticipant } from '../src/db/participants.js';
 import {
   claimHour,
   markHourSent,
@@ -16,11 +16,19 @@ const NOW = '2026-06-01T00:00:00Z';
 describe('migrations', () => {
   it('brings a fresh db to the latest user_version with all tables', () => {
     const db = openDb(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(3);
+    expect(db.pragma('user_version', { simple: true })).toBe(4);
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>)
       .map((r) => r.name);
     expect(tables).toEqual(
-      expect.arrayContaining(['members', 'events', 'event_attendees', 'reminder_outbox', 'digest_sent', 'chats']),
+      expect.arrayContaining([
+        'members',
+        'events',
+        'event_attendees',
+        'event_participants',
+        'reminder_outbox',
+        'digest_sent',
+        'chats',
+      ]),
     );
   });
 
@@ -28,10 +36,10 @@ describe('migrations', () => {
     const raw = new Database(':memory:');
     expect(raw.pragma('user_version', { simple: true })).toBe(0);
     migrate(raw);
-    expect(raw.pragma('user_version', { simple: true })).toBe(3);
+    expect(raw.pragma('user_version', { simple: true })).toBe(4);
     // re-running is a no-op
     expect(() => migrate(raw)).not.toThrow();
-    expect(raw.pragma('user_version', { simple: true })).toBe(3);
+    expect(raw.pragma('user_version', { simple: true })).toBe(4);
   });
 });
 
@@ -66,9 +74,11 @@ describe('events: surrogate is chat-scoped', () => {
   });
 });
 
-describe('getUpcomingForAttendee', () => {
-  it('matches by email case-insensitively, active + future only', () => {
+describe('getUpcomingForParticipant', () => {
+  it('returns active + future games where the user is a participant', () => {
     const db = openDb(':memory:');
+    const who = { id: 1, username: null, firstName: 'Me', lastName: null };
+
     const future = createPending(db, {
       idempotencyKey: 'f',
       chatId: -100,
@@ -80,7 +90,7 @@ describe('getUpcomingForAttendee', () => {
       nowIso: NOW,
     });
     activate(db, future, 'g1', '"e1"');
-    replaceAttendees(db, future, [{ email: 'me@x.com', telegramUserId: 1, responseStatus: null }]);
+    addParticipant(db, future, who, NOW);
 
     const past = createPending(db, {
       idempotencyKey: 'p',
@@ -93,9 +103,9 @@ describe('getUpcomingForAttendee', () => {
       nowIso: NOW,
     });
     activate(db, past, 'g2', '"e2"');
-    replaceAttendees(db, past, [{ email: 'me@x.com', telegramUserId: 1, responseStatus: null }]);
+    addParticipant(db, past, who, NOW);
 
-    const rows = getUpcomingForAttendee(db, -100, 'ME@X.COM', '2026-06-20T00:00:00Z');
+    const rows = getUpcomingForParticipant(db, -100, 1, '2026-06-20T00:00:00Z');
     expect(rows.map((r) => r.title)).toEqual(['Future']);
   });
 });

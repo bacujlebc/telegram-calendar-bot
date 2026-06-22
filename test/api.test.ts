@@ -33,7 +33,8 @@ function makeApi(): Api {
       if (chatMemberStatus === 'throw') throw new Error('bot is not an admin');
       return { status: chatMemberStatus };
     }),
-    sendMessage: vi.fn(async () => ({})),
+    sendMessage: vi.fn(async () => ({ message_id: 555 })),
+    deleteMessage: vi.fn(async () => true),
   } as unknown as Api;
 }
 
@@ -76,36 +77,8 @@ function authHeaders(startParam: string): Record<string, string> {
   return { Authorization: `tma ${initData(startParam)}`, 'Content-Type': 'application/json' };
 }
 
-describe('GET /api/members', () => {
-  it('returns the chat members for an authenticated member', async () => {
-    const res = await fetch(`${base}/api/members`, { headers: authHeaders('c_-100') });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<{ telegramUserId: number }>;
-    expect(body).toHaveLength(2);
-    expect(body[0]).toHaveProperty('telegramUserId');
-  });
-
-  it('rejects a request with no Authorization header (401)', async () => {
-    const res = await fetch(`${base}/api/members`);
-    expect(res.status).toBe(401);
-  });
-
-  it('rejects a non-member (403)', async () => {
-    chatMemberStatus = 'left';
-    const res = await fetch(`${base}/api/members`, { headers: authHeaders('c_-100') });
-    expect(res.status).toBe(403);
-  });
-
-  it('denies when the bot is not an admin / lookup throws (403)', async () => {
-    chatMemberStatus = 'throw';
-    const res = await fetch(`${base}/api/members`, { headers: authHeaders('c_-100') });
-    expect(res.status).toBe(403);
-  });
-});
-
 describe('POST /api/events', () => {
-  it('creates an event and persists it active', async () => {
-    vi.mocked(calendar.createEvent).mockResolvedValue(gres());
+  it('creates a gathering (local only — NOT in Google yet) with the creator as participant', async () => {
     const res = await fetch(`${base}/api/events`, {
       method: 'POST',
       headers: authHeaders('c_-100'),
@@ -114,8 +87,6 @@ describe('POST /api/events', () => {
         start: '2026-06-20T18:00',
         end: '2026-06-20T19:00',
         tz: 'Europe/Chisinau',
-        attendeeUserIds: [8],
-        includeMe: true,
       }),
     });
     expect(res.status).toBe(200);
@@ -123,8 +94,33 @@ describe('POST /api/events', () => {
     expect(body.surrogateId).toBeGreaterThan(0);
 
     const row = db.prepare(`SELECT * FROM events WHERE id = ?`).get(body.surrogateId) as { status: string };
-    expect(row.status).toBe('active');
-    expect(calendar.createEvent).toHaveBeenCalledTimes(1);
+    expect(row.status).toBe('gathering');
+    // Gathering does not touch Google.
+    expect(calendar.createEvent).not.toHaveBeenCalled();
+    // Creator auto-joined the roster.
+    const pcount = db
+      .prepare(`SELECT COUNT(*) AS n FROM event_participants WHERE event_id = ?`)
+      .get(body.surrogateId) as { n: number };
+    expect(pcount.n).toBe(1);
+  });
+
+  it('rejects a request with no Authorization header (401)', async () => {
+    const res = await fetch(`${base}/api/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'x', start: '2026-06-20T18:00', end: '2026-06-20T19:00', tz: 'Europe/Chisinau' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a non-member (403)', async () => {
+    chatMemberStatus = 'left';
+    const res = await fetch(`${base}/api/events`, {
+      method: 'POST',
+      headers: authHeaders('c_-100'),
+      body: JSON.stringify({ title: 'x', start: '2026-06-20T18:00', end: '2026-06-20T19:00', tz: 'Europe/Chisinau' }),
+    });
+    expect(res.status).toBe(403);
   });
 
   it('rejects a DST-gap start time (400)', async () => {
@@ -136,8 +132,6 @@ describe('POST /api/events', () => {
         start: '2026-03-29T03:30', // does not exist in Europe/Chisinau
         end: '2026-03-29T05:00',
         tz: 'Europe/Chisinau',
-        attendeeUserIds: [],
-        includeMe: false,
       }),
     });
     expect(res.status).toBe(400);

@@ -1,8 +1,9 @@
 import type { DB } from './db/index.js';
-import { getAttendees } from './db/attendees.js';
+import { getParticipants } from './db/participants.js';
 import { getMember } from './db/members.js';
+import { getConfig } from './config.js';
 import { formatWhenRu } from './time.js';
-import type { EventRow } from './types.js';
+import type { EventRow, ParticipantRow } from './types.js';
 
 /** Escape user text for Telegram HTML parse mode. */
 export function escapeHtml(s: string): string {
@@ -23,7 +24,7 @@ export function pluralPlayers(n: number): string {
 
 /** One event rendered as an HTML line for /myevents and /allevents. */
 export function renderEventLine(db: DB, event: EventRow, tz: string): string {
-  const count = getAttendees(db, event.id).length;
+  const count = getParticipants(db, event.id).length;
   const when = formatWhenRu(event.start_utc, event.end_utc, tz);
   return `🎾 <b>${escapeHtml(event.title)}</b>\n📅 ${when} · ${pluralPlayers(count)}`;
 }
@@ -34,24 +35,60 @@ export function mention(userId: number | null, name: string): string {
   return userId ? `<a href="tg://user?id=${userId}">${safe}</a>` : safe;
 }
 
-/** Display name for an attendee: "Имя Фамилия" → @username → email. */
-function attendeeName(db: DB, chatId: number, telegramUserId: number | null, email: string): string {
-  const member = telegramUserId ? getMember(db, chatId, telegramUserId) : undefined;
-  if (member) {
-    const full = [member.first_name, member.last_name].filter(Boolean).join(' ').trim();
-    if (full) return full;
-    if (member.telegram_username) return `@${member.telegram_username}`;
-  }
-  return email;
+/** Display name for a participant: registered name → join snapshot → @username. */
+export function participantDisplayName(db: DB, chatId: number, p: ParticipantRow): string {
+  const member = getMember(db, chatId, p.telegram_user_id);
+  const memberFull = member ? [member.first_name, member.last_name].filter(Boolean).join(' ').trim() : '';
+  if (memberFull) return memberFull;
+
+  const snapFull = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
+  if (snapFull) return snapFull;
+
+  if (p.username) return `@${p.username}`;
+  if (member?.telegram_username) return `@${member.telegram_username}`;
+  return 'Игрок';
 }
 
-/** Numbered, clickable player list for an event: "Игроки:\n1. Имя\n2. …". */
-export function renderPlayers(db: DB, event: EventRow): string {
-  const attendees = getAttendees(db, event.id);
-  if (attendees.length === 0) return 'Игроки: —';
-  const lines = attendees.map((a, i) => {
-    const name = attendeeName(db, event.chat_id, a.telegram_user_id, a.email);
-    return `${i + 1}. ${mention(a.telegram_user_id, name)}`;
+/** Status line under the roster, reflecting the gathering → active lifecycle. */
+function rosterStatusLine(status: EventRow['status'], count: number, min: number): string {
+  if (status === 'active') return '✅ Игра создана в календаре';
+  if (count >= min) return '✅ Можно создавать игру';
+  return `⏳ Нужно ещё ${min - count}`;
+}
+
+/**
+ * The single live roster card posted in the chat. Filled slots show the player;
+ * empty slots up to MIN_PLAYERS show "⏳ Свободно" so it's obvious how many are needed.
+ */
+export function renderRoster(db: DB, event: EventRow): string {
+  const min = getConfig().MIN_PLAYERS;
+  const tz = getConfig().TEAM_TIMEZONE;
+  const participants = getParticipants(db, event.id);
+  const when = formatWhenRu(event.start_utc, event.end_utc, tz);
+
+  // ✉️ marks participants who registered an email — i.e. who will actually get
+  // a Google Calendar invite. The marker (and its legend) only appear when at
+  // least one player is registered, so an all-unregistered roster stays clean.
+  const filled = participants.map((p, i) => {
+    const hasEmail = !!getMember(db, event.chat_id, p.telegram_user_id)?.email;
+    const name = mention(p.telegram_user_id, participantDisplayName(db, event.chat_id, p));
+
+    return { line: `${i + 1}. ✅ ${name}${hasEmail ? ' ✉️' : ''}`, hasEmail };
   });
-  return `Игроки:\n${lines.join('\n')}`;
+  const anyRegistered = filled.some((f) => f.hasEmail);
+
+  const emptyCount = Math.max(0, min - participants.length);
+  const empty = Array.from({ length: emptyCount }, (_, i) => `${participants.length + i + 1}. ⏳ Свободно`);
+
+  return [
+    `🎾 <b>${escapeHtml(event.title)}</b>`,
+    `📅 ${when}`,
+    `👥 Состав: ${participants.length}/${min}+`,
+    '',
+    ...filled.map((f) => f.line),
+    ...empty,
+    '',
+    rosterStatusLine(event.status, participants.length, min),
+    ...(anyRegistered ? ['✉️ — получит инвайт в календарь'] : []),
+  ].join('\n');
 }

@@ -8,7 +8,7 @@ import type { EventRow } from '../types.js';
  * lists and optimistic edits.
  */
 
-export type CreatePendingInput = {
+export type CreateEventInput = {
   idempotencyKey: string;
   chatId: number;
   creatorTelegramId: number;
@@ -20,17 +20,47 @@ export type CreatePendingInput = {
   nowIso: string;
 };
 
-/** Write a `pending` row before calling Google. Returns the surrogate id. */
-export function createPending(db: DB, input: CreatePendingInput): number {
+function insertEvent(db: DB, status: 'gathering' | 'pending', input: CreateEventInput): number {
   const info = db
     .prepare(
       `INSERT INTO events
          (idempotency_key, status, chat_id, creator_telegram_id, title, start_utc, end_utc, tz, message_thread_id, created_at)
        VALUES
-         (@idempotencyKey, 'pending', @chatId, @creatorTelegramId, @title, @startUtc, @endUtc, @tz, @messageThreadId, @nowIso)`,
+         (@idempotencyKey, @status, @chatId, @creatorTelegramId, @title, @startUtc, @endUtc, @tz, @messageThreadId, @nowIso)`,
     )
-    .run({ ...input, messageThreadId: input.messageThreadId ?? null });
+    .run({ ...input, status, messageThreadId: input.messageThreadId ?? null });
   return Number(info.lastInsertRowid);
+}
+
+/**
+ * Create a `gathering` row — the event lives only locally while players join via
+ * the chat roster. The idempotency key is generated now and reused when the game
+ * is later promoted to Google, so a crashed promotion can self-heal.
+ */
+export function createGathering(db: DB, input: CreateEventInput): number {
+  return insertEvent(db, 'gathering', input);
+}
+
+/** Test/legacy helper: write a `pending` row directly. */
+export function createPending(db: DB, input: CreateEventInput): number {
+  return insertEvent(db, 'pending', input);
+}
+
+/**
+ * Mark a gathering row `pending` right before the Google insert (no-orphans heal
+ * window). Returns true only if it actually flipped from `gathering` — guards
+ * against a double-promote race.
+ */
+export function markPending(db: DB, surrogateId: number): boolean {
+  const info = db
+    .prepare(`UPDATE events SET status = 'pending' WHERE id = ? AND status = 'gathering'`)
+    .run(surrogateId);
+  return info.changes === 1;
+}
+
+/** Revert a pending row back to gathering (a promotion that never reached Google). */
+export function revertToGathering(db: DB, surrogateId: number): void {
+  db.prepare(`UPDATE events SET status = 'gathering' WHERE id = ?`).run(surrogateId);
 }
 
 /** Flip a pending row to active once Google has confirmed the insert. */
@@ -45,6 +75,11 @@ export function activate(
        SET status = 'active', google_event_id = ?, etag = ?
      WHERE id = ?`,
   ).run(googleEventId, etag, surrogateId);
+}
+
+/** Store the id of the current live roster message (so we can delete+repost it). */
+export function setRosterMessageId(db: DB, surrogateId: number, messageId: number | null): void {
+  db.prepare(`UPDATE events SET roster_message_id = ? WHERE id = ?`).run(messageId, surrogateId);
 }
 
 export function getById(db: DB, surrogateId: number): EventRow | undefined {
@@ -87,27 +122,6 @@ export function getUpcomingByChat(db: DB, chatId: number, nowIso: string): Event
     .all(chatId, nowIso) as EventRow[];
 }
 
-/**
- * Upcoming active events in `chat` where `email` is among the snapshot
- * attendees (for /myevents). Case-insensitive email match.
- */
-export function getUpcomingForAttendee(
-  db: DB,
-  chatId: number,
-  email: string,
-  nowIso: string,
-): EventRow[] {
-  return db
-    .prepare(
-      `SELECT e.* FROM events e
-         JOIN event_attendees a ON a.event_id = e.id
-        WHERE e.chat_id = ? AND e.status = 'active' AND e.start_utc >= ?
-          AND lower(a.email) = lower(?)
-        ORDER BY e.start_utc ASC`,
-    )
-    .all(chatId, nowIso, email) as EventRow[];
-}
-
 /** Active events starting within [fromUtc, toUtc). For the 1-hour nudge sweep. */
 export function getActiveStartingBetween(
   db: DB,
@@ -130,6 +144,13 @@ export function getStalePending(db: DB, cutoffIso: string): EventRow[] {
     .all(cutoffIso) as EventRow[];
 }
 
+/** Gathering events whose start time has already passed — these never happened. */
+export function getStaleGathering(db: DB, nowIso: string): EventRow[] {
+  return db
+    .prepare(`SELECT * FROM events WHERE status = 'gathering' AND start_utc < ?`)
+    .all(nowIso) as EventRow[];
+}
+
 export type UpdateFromGoogleInput = {
   surrogateId: number;
   title: string;
@@ -146,6 +167,19 @@ export function updateFromGoogle(db: DB, input: UpdateFromGoogleInput): void {
        SET title = @title, start_utc = @startUtc, end_utc = @endUtc, tz = @tz, etag = @etag
      WHERE id = @surrogateId`,
   ).run(input);
+}
+
+/** Update a local event's schedule without an etag (gathering events not in Google). */
+export function setSchedule(
+  db: DB,
+  surrogateId: number,
+  input: { title: string; startUtc: string; endUtc: string; tz: string },
+): void {
+  db.prepare(
+    `UPDATE events
+       SET title = @title, start_utc = @startUtc, end_utc = @endUtc, tz = @tz
+     WHERE id = @surrogateId`,
+  ).run({ ...input, surrogateId });
 }
 
 /** Refresh just the etag (e.g. after reload-and-retry on a stale precondition). */

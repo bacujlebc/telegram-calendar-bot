@@ -52,6 +52,7 @@ describe('createEvent → events.insert', () => {
       attendeeEmails: ['a@x.com', 'b@x.com'],
       idempotencyKey: 'idem-123',
       chatId: -100,
+      sendUpdates: 'all',
     });
 
     expect(events.insert).toHaveBeenCalledTimes(1);
@@ -76,6 +77,7 @@ describe('patchEvent → events.patch with If-Match', () => {
       endUtc: '2026-06-20T16:30:00Z',
       tz: 'Europe/Chisinau',
       attendeeEmails: ['a@x.com'],
+      sendUpdates: 'all',
     });
     const [params, opts] = events.patch.mock.calls[0]!;
     expect(params.calendarId).toBe(TEST_CALENDAR_ID);
@@ -97,6 +99,7 @@ describe('patchEvent → events.patch with If-Match', () => {
         endUtc: '2026-06-20T16:00:00Z',
         tz: 'Europe/Chisinau',
         attendeeEmails: [],
+        sendUpdates: 'all',
       }),
     ).rejects.toBeInstanceOf(EtagConflictError);
   });

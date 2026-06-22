@@ -88,6 +88,26 @@ const MIGRATIONS: Array<(db: DB) => void> = [
       ALTER TABLE events ADD COLUMN message_thread_id INTEGER;
     `);
   },
+  // ── v4: chat-roster model — events gather players via Join/Leave buttons in a
+  //        single live message before they ever reach Google. `event_participants`
+  //        is the source of truth for the roster; `roster_message_id` is the id of
+  //        the current live message so we can delete+repost it on every change. ──
+  (db) => {
+    db.exec(`
+      ALTER TABLE events ADD COLUMN roster_message_id INTEGER;
+
+      CREATE TABLE event_participants (
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        telegram_user_id INTEGER NOT NULL,
+        first_name TEXT,
+        last_name TEXT,
+        username TEXT,
+        joined_at TEXT NOT NULL,
+        PRIMARY KEY (event_id, telegram_user_id)
+      );
+      CREATE INDEX ix_participants_user ON event_participants(telegram_user_id);
+    `);
+  },
 ];
 
 /** Apply any migrations whose version is ahead of the DB's user_version. */

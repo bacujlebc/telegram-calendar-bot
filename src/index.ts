@@ -4,7 +4,7 @@ import { openDb } from './db/index.js';
 import { createBot, publishCommandMenu } from './bot/bot.js';
 import { createApp } from './server/app.js';
 import { startScheduler } from './reminders/scheduler.js';
-import { reconcilePending, reconcileActive } from './sync/reconcile.js';
+import { reconcilePending, reconcileActive, reconcileStaleGathering } from './sync/reconcile.js';
 import { onCircuitOpen } from './google/client.js';
 import { log } from './logger.js';
 
@@ -53,6 +53,9 @@ async function main(): Promise<void> {
   const reconcileTimer = setInterval(() => {
     void reconcilePending(db).catch((err) => log.error('reconcilePending failed', { err: String(err) }));
     void reconcileActive(db).catch((err) => log.error('reconcileActive failed', { err: String(err) }));
+    void reconcileStaleGathering(db, bot.api).catch((err) =>
+      log.error('reconcileStaleGathering failed', { err: String(err) }),
+    );
   }, RECONCILE_INTERVAL_MS);
   reconcileTimer.unref?.();
 

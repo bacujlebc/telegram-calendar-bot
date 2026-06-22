@@ -1,12 +1,13 @@
 import type { Bot, Context } from 'grammy';
 import type { DB } from '../db/index.js';
-import { upsertMember, getMember } from '../db/members.js';
-import { getUpcomingByChat, getUpcomingForAttendee } from '../db/events.js';
+import { upsertMember } from '../db/members.js';
+import { getUpcomingByChat } from '../db/events.js';
+import { getUpcomingForParticipant } from '../db/participants.js';
 import { getConfig } from '../config.js';
 import { nowIso } from '../time.js';
 import { isBotAdmin } from '../telegram.js';
 import { renderEventLine, escapeHtml } from '../format.js';
-import { createKeyboard, eventKeyboard } from './keyboards.js';
+import { createKeyboard, manageKeyboard } from './keyboards.js';
 import type { EventRow } from '../types.js';
 
 // Excludes whitespace, @, and HTML-significant chars (<>"') so a registered email
@@ -16,14 +17,16 @@ export const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
 const HELP = [
   '🎾 <b>Падел-календарь</b>',
   '',
-  'Планируйте игры в падел и синхронизируйте их с общим Google-календарём.',
+  'Создавайте игры и набирайте состав прямо в чате кнопками «Записаться».',
+  'Когда наберётся достаточно игроков, создатель жмёт «Создать игру» — и она',
+  'появляется в общем Google-календаре.',
   '',
-  '<b>Сначала зарегистрируйте свой Google-email</b>, чтобы вас можно было приглашать:',
-  '<code>/register you@gmail.com</code>',
+  '<b>Хотите запись в календаре и приглашение на почту?</b> Укажите свой Google-email:',
+  '<code>/register you@gmail.com</code> (необязательно — без него вы всё равно в составе).',
   '',
   '<b>Команды</b>',
-  '/create — создать игру (откроется форма)',
-  '/myevents — игры, на которые вас пригласили',
+  '/create — создать игру (откроется форма даты и времени)',
+  '/myevents — игры, где вы записаны',
   '/allevents — все ближайшие игры команды',
   '/register &lt;email&gt; — указать ваш Google-email',
   '',
@@ -52,7 +55,7 @@ async function renderList(ctx: Context, db: DB, events: EventRow[], empty: strin
   for (const event of events) {
     await ctx.reply(renderEventLine(db, event, tz), {
       parse_mode: 'HTML',
-      reply_markup: eventKeyboard(event.id),
+      reply_markup: manageKeyboard(event.id),
     });
   }
 }
@@ -103,12 +106,7 @@ export function registerCommands(bot: Bot, db: DB): void {
 
   bot.command('myevents', async (ctx) => {
     if (!ctx.chat || !ctx.from) return;
-    const me = getMember(db, ctx.chat.id, ctx.from.id);
-    if (!me) {
-      await ctx.reply('Сначала зарегистрируйтесь: /register you@gmail.com — и вы увидите свои игры.');
-      return;
-    }
-    const events = getUpcomingForAttendee(db, ctx.chat.id, me.email, nowIso());
+    const events = getUpcomingForParticipant(db, ctx.chat.id, ctx.from.id, nowIso());
     await renderList(ctx, db, events, 'У вас нет ближайших игр.');
   });
 
@@ -123,7 +121,7 @@ export function registerCommands(bot: Bot, db: DB): void {
 export async function publishCommandMenu(bot: Bot): Promise<void> {
   await bot.api.setMyCommands([
     { command: 'create', description: 'Создать игру' },
-    { command: 'myevents', description: 'Игры, на которые вас пригласили' },
+    { command: 'myevents', description: 'Игры, где вы записаны' },
     { command: 'allevents', description: 'Все ближайшие игры команды' },
     { command: 'register', description: 'Указать ваш Google-email' },
     { command: 'help', description: 'Как работает бот' },

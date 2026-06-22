@@ -5,13 +5,8 @@ import { ZodError } from 'zod';
 import type { Api } from 'grammy';
 import type { DB } from '../db/index.js';
 import { initDataAuth, AuthError } from './auth.js';
-import { membersRouter } from './routes/members.js';
 import { eventsRouter } from './routes/events.js';
-import {
-  ValidationError,
-  UnregisteredSubmitterError,
-  EventGoneError,
-} from '../events/service.js';
+import { ValidationError, EventGoneError } from '../events/service.js';
 import { InvalidLocalTimeError } from '../time.js';
 import { EtagConflictError } from '../google/calendar.js';
 import { CircuitOpenError, InvalidGrantError, getHealth } from '../google/client.js';
@@ -34,10 +29,6 @@ function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFun
     return;
   }
   if (err instanceof ValidationError || err instanceof InvalidLocalTimeError) {
-    res.status(400).json({ error: err.message });
-    return;
-  }
-  if (err instanceof UnregisteredSubmitterError) {
     res.status(400).json({ error: err.message });
     return;
   }
@@ -71,7 +62,7 @@ export function createApp(db: DB, api: Api): express.Express {
 
   // Authenticated JSON API. initData is verified on every request.
   const api404 = (_req: Request, res: Response) => res.status(404).json({ error: 'Not found' });
-  app.use('/api', initDataAuth, membersRouter(db, api), eventsRouter(db, api), api404);
+  app.use('/api', initDataAuth, eventsRouter(db, api), api404);
 
   // Static Mini App. Served after /api so API paths win.
   app.use(express.static(WEBAPP_DIR, { index: 'index.html', extensions: ['html'] }));

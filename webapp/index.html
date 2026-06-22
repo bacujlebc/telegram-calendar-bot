@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="css/theme.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/form.css" />
-  <link rel="stylesheet" href="css/members.css" />
   <link rel="stylesheet" href="css/calendar.css" />
 </head>
 <body>
@@ -47,14 +46,10 @@
       </div>
       <div id="end-error" class="field-error" hidden>Конец должен быть позже начала.</div>
 
-      <fieldset class="participants-fieldset">
-        <legend class="field-label">Участники</legend>
-        <div id="members-list" class="members-list">
-          <span class="hint">Загрузка участников…</span>
-        </div>
-      </fieldset>
+      <p class="hint">Игроки записываются в чате кнопкой «Записаться».</p>
 
       <button id="submit-btn" class="submit-btn" type="submit"></button>
+      <button id="delete-btn" class="delete-btn" type="button" hidden>🗑 Удалить событие</button>
     </form>
   </div>
   <script type="module" src="js/main.js"></script>

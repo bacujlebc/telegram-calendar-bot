@@ -20,13 +20,3 @@ export function setLoading(on) {
 export function showForm() {
   form.hidden = false;
 }
-
-/** Display label for a member: real name → @username → email. */
-export function memberName(member) {
-  const full = [member.firstName, member.lastName].filter(Boolean).join(' ').trim();
-  if (full) return full;
-
-  if (member.username) return `@${member.username}`;
-
-  return member.email;
-}

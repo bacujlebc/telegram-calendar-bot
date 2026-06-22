@@ -4,7 +4,14 @@
  * Mini App. Every module imports from here so interfaces stay coherent.
  */
 
-export type EventStatus = 'pending' | 'active' | 'cancelled';
+/**
+ * Event lifecycle:
+ *   gathering — created in the chat, players join/leave via buttons; NOT in Google yet.
+ *   pending   — transient while the Google insert is in flight (no-orphans heal window).
+ *   active    — has a Google event id; reminders apply; roster stays open.
+ *   cancelled — soft-cancelled marker (hard delete is the usual path).
+ */
+export type EventStatus = 'gathering' | 'pending' | 'active' | 'cancelled';
 export type ReminderType = 'hour';
 export type ResponseStatus = 'needsAction' | 'accepted' | 'declined' | 'tentative';
 
@@ -37,6 +44,8 @@ export type EventRow = {
   tz: string;
   /** Forum topic the event was created in (null = General / non-forum group). */
   message_thread_id: number | null;
+  /** Telegram id of the single live roster message in the chat (null until posted). */
+  roster_message_id: number | null;
   created_at: string;
 };
 
@@ -45,6 +54,28 @@ export type AttendeeRow = {
   email: string;
   telegram_user_id: number | null;
   response_status: ResponseStatus | null;
+};
+
+/**
+ * Source of truth for who is playing — a Telegram user who tapped "Записаться".
+ * Name fields are snapshotted at join time so the roster renders even for users
+ * who never ran /register (no email / no member row).
+ */
+export type ParticipantRow = {
+  event_id: number;
+  telegram_user_id: number;
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  joined_at: string;
+};
+
+/** Minimal identity used to add a participant (from initData or ctx.from). */
+export type ParticipantIdentity = {
+  id: number;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
 };
 
 export type OutboxRow = {
@@ -76,27 +107,18 @@ export type StartRef =
 
 // ── Mini App API payloads ─────────────────────────────────────────────────────
 
-export type ApiMember = {
-  telegramUserId: number;
-  username: string | null;
-  firstName: string | null;
-  lastName: string | null;
-  email: string;
-};
-
-export type CreateEventBody = {
+/**
+ * Create/edit form payload. Attendees are NOT picked here anymore — players join
+ * via the chat roster buttons. The form only sets the schedule.
+ */
+export type ScheduleBody = {
   title: string;
-  /** Naive wall-clock `YYYY-MM-DDTHH:mm` from a <datetime-local> input. */
+  /** Naive wall-clock `YYYY-MM-DDTHH:mm` from the time inputs. */
   start: string;
   end: string;
   /** IANA zone the wall-clock times are expressed in. */
   tz: string;
-  /** Telegram user ids of selected registered participants. */
-  attendeeUserIds: number[];
-  includeMe: boolean;
 };
-
-export type UpdateEventBody = CreateEventBody;
 
 export type EventDetail = {
   surrogateId: number;
@@ -105,8 +127,6 @@ export type EventDetail = {
   start: string;
   end: string;
   tz: string;
-  attendeeUserIds: number[];
-  includeMe: boolean;
 };
 
 // ── Google calendar abstraction shapes ─────────────────────────────────────────
